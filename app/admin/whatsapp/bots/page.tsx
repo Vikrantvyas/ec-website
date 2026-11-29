@@ -1366,17 +1366,16 @@ export default function WhatsAppBotsPage() {
                                                     moveNode(draggedNodeId, node.id);
                                                 }
                                             }}
-                                           className={`relative min-h-[180px] rounded-2xl border p-4 pl-12 transition ${
-    draggedNodeId === node.id
-        ? "border-emerald-400 bg-emerald-50 opacity-50"
-        : getQuestionStatus(node, flow.nodes) === "pending"
-            ? "border-amber-300 bg-amber-50/50"
-            : getQuestionStatus(node, flow.nodes) === "connected"
-                ? "border-emerald-300 bg-emerald-50/30"
-                : getQuestionStatus(node, flow.nodes) === "end"
-                    ? "border-slate-300 bg-slate-100/70"
-                    : "border-blue-200 bg-blue-50/30"
-}`}
+                                            className={`relative min-h-[180px] rounded-2xl border p-4 pl-12 transition ${draggedNodeId === node.id
+                                                ? "border-emerald-400 bg-emerald-50 opacity-50"
+                                                : getQuestionStatus(node, flow.nodes) === "pending"
+                                                    ? "border-amber-300 bg-amber-50/50"
+                                                    : getQuestionStatus(node, flow.nodes) === "connected"
+                                                        ? "border-emerald-300 bg-emerald-50/30"
+                                                        : getQuestionStatus(node, flow.nodes) === "end"
+                                                            ? "border-slate-300 bg-slate-100/70"
+                                                            : "border-blue-200 bg-blue-50/30"
+                                                }`}
                                         >
 
                                             <div
@@ -1391,12 +1390,12 @@ export default function WhatsAppBotsPage() {
                                                 }}
                                                 onDragEnd={() => setDraggedNodeId(null)}
                                                 className={`group absolute inset-y-0 left-0 flex w-10 flex-col items-center justify-between rounded-l-2xl py-3 cursor-grab active:cursor-grabbing ${getQuestionStatus(node, flow.nodes) === "pending"
-                                                        ? "bg-amber-100 text-amber-800"
-                                                        : getQuestionStatus(node, flow.nodes) === "connected"
-                                                            ? "bg-emerald-100 text-emerald-800"
-                                                            : getQuestionStatus(node, flow.nodes) === "end"
-                                                                ? "bg-slate-200 text-slate-700"
-                                                                : "bg-blue-100 text-blue-800"
+                                                    ? "bg-amber-100 text-amber-800"
+                                                    : getQuestionStatus(node, flow.nodes) === "connected"
+                                                        ? "bg-emerald-100 text-emerald-800"
+                                                        : getQuestionStatus(node, flow.nodes) === "end"
+                                                            ? "bg-slate-200 text-slate-700"
+                                                            : "bg-blue-100 text-blue-800"
                                                     }`}
                                             >
                                                 {/* Question Number */}
@@ -1434,8 +1433,8 @@ export default function WhatsAppBotsPage() {
                                                             setFollowUpModalNodeId(node.id);
                                                         }}
                                                         className={`flex h-7 w-7 items-center justify-center rounded-lg bg-white ${node.followUpEnabled
-                                                                ? "text-emerald-600 hover:bg-emerald-100"
-                                                                : "text-slate-600 hover:bg-slate-100"
+                                                            ? "text-emerald-600 hover:bg-emerald-100"
+                                                            : "text-slate-600 hover:bg-slate-100"
                                                             }`}
                                                     >
                                                         <Activity size={15} />
@@ -1564,9 +1563,65 @@ export default function WhatsAppBotsPage() {
                                                                             </div>
                                                                         )}
 
-                                                                        <h3 className="font-semibold text-slate-900">
-                                                                            {node.questionName?.trim() || `Question ${index + 1}`}
-                                                                        </h3>
+                                                                        {expandedNodeId === node.id ? (
+                                                                            <div className="flex w-full md:w-1/2 items-end gap-2">
+                                                                                <div className="w-[30%] min-w-0">
+                                                                                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                                                                                        Question Name
+                                                                                    </label>
+                                                                                    <input
+                                                                                        className="h-10 w-full min-w-0 rounded-lg border border-emerald-300 bg-white px-2 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-100"
+                                                                                        value={node.questionName ?? `Question ${index + 1}`}
+                                                                                        onClick={(event) => event.stopPropagation()}
+                                                                                        onChange={(event) =>
+                                                                                            updateNode(node.id, {
+                                                                                                questionName: event.target.value,
+                                                                                            })
+                                                                                        }
+                                                                                        placeholder={`Question ${index + 1}`}
+                                                                                    />
+                                                                                </div>
+
+                                                                                <div className="min-w-0 flex-1">
+                                                                                    <label className="mb-1 block text-xs font-medium text-slate-600">
+                                                                                        Reply Type
+                                                                                    </label>
+                                                                                    <select
+                                                                                        className={`${field} h-10 min-w-0 px-2`}
+                                                                                        value={node.type}
+                                                                                        onClick={(event) => event.stopPropagation()}
+                                                                                        onChange={(event) =>
+                                                                                            updateNode(node.id, {
+                                                                                                type: event.target.value as BotNode["type"],
+                                                                                            })
+                                                                                        }
+                                                                                    >
+                                                                                        <option value="buttons">Reply Buttons</option>
+                                                                                        <option value="list">List Message</option>
+                                                                                        <option value="text">Text Question</option>
+                                                                                        <option value="url_button">URL Button</option>
+                                                                                    </select>
+                                                                                </div>
+
+                                                                                {(node.type === "buttons" || node.type === "list") && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        className="h-10 shrink-0 rounded-xl border border-emerald-200 bg-white px-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                                                                                        onClick={(event) => {
+                                                                                            event.stopPropagation();
+                                                                                            addOption(node.id);
+                                                                                        }}
+                                                                                        disabled={node.type === "buttons" && node.options.length >= 3}
+                                                                                    >
+                                                                                        <Plus size={14} className="inline" /> Add
+                                                                                    </button>
+                                                                                )}
+                                                                            </div>
+                                                                        ) : (
+                                                                            <h3 className="font-semibold text-slate-900">
+                                                                                {node.questionName?.trim() || `Question ${index + 1}`}
+                                                                            </h3>
+                                                                        )}
 
 
                                                                     </>
@@ -1575,9 +1630,25 @@ export default function WhatsAppBotsPage() {
                                                         </div>
 
                                                         <div className="mt-2 space-y-3">
-                                                            <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
-                                                                {node.question.trim() || "Question text यहाँ लिखें"}
-                                                            </p>
+                                                            {expandedNodeId === node.id ? (
+                                                                <textarea
+                                                                    id={`bot-question-input-${node.id}`}
+                                                                    className="w-full min-h-[70px] rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:ring-2 focus:ring-emerald-100"
+                                                                    rows={2}
+                                                                    value={node.question}
+                                                                    onClick={(event) => event.stopPropagation()}
+                                                                    onChange={(event) =>
+                                                                        updateNode(node.id, {
+                                                                            question: event.target.value,
+                                                                        })
+                                                                    }
+                                                                    placeholder="ग्राहक को क्या प्रश्न भेजना है?"
+                                                                />
+                                                            ) : (
+                                                                <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                                                                    {node.question.trim() || "Question text यहाँ लिखें"}
+                                                                </p>
+                                                            )}
 
                                                             {expandedNodeId !== node.id &&
                                                                 (node.type === "buttons" || node.type === "list") &&
@@ -1627,7 +1698,7 @@ export default function WhatsAppBotsPage() {
                                                                         array.findIndex((item) => item.id === child.id) === index
                                                                     );
 
-                                                                if (childQuestions.length === 0) return null;
+                                                                if (expandedNodeId === node.id || childQuestions.length === 0) return null;
 
                                                                 return (
                                                                     <div className="flex flex-wrap items-center gap-1">
@@ -1667,74 +1738,7 @@ export default function WhatsAppBotsPage() {
                                             </div>
                                             {expandedNodeId === node.id && (
                                                 <>
-                                                    <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(150px,0.8fr)_minmax(0,2.8fr)_minmax(180px,0.9fr)_auto]">
-                                                        <div className="flex min-w-0 flex-col">
-                                                            <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
-                                                                Question Name *
-                                                            </label>
-                                                            <input
-                                                                className={`${field} h-10`}
-                                                                value={node.questionName ?? `Question ${index + 1}`}
-                                                                onChange={(event) =>
-                                                                    updateNode(node.id, {
-                                                                        questionName: event.target.value,
-                                                                    })
-                                                                }
-                                                                placeholder={`Question ${index + 1}`}
-                                                            />
-                                                        </div>
-
-                                                        <div className="flex min-w-0 flex-col">
-                                                            <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
-                                                                Question Text *
-                                                            </label>
-                                                            <textarea
-                                                                id={`bot-question-input-${node.id}`}
-                                                                className={`${field} h-10 min-h-10 resize-none leading-5`}
-                                                                rows={1}
-                                                                value={node.question}
-                                                                onChange={(event) =>
-                                                                    updateNode(node.id, {
-                                                                        question: event.target.value,
-                                                                    })
-                                                                }
-                                                                placeholder="ग्राहक को क्या प्रश्न भेजना है?"
-                                                            />
-                                                        </div>
-
-                                                        <div className="flex min-w-0 flex-col">
-                                                            <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
-                                                                Reply Type
-                                                            </label>
-                                                            <select
-                                                                className={`${field} h-10`}
-                                                                value={node.type}
-                                                                onChange={(event) =>
-                                                                    updateNode(node.id, {
-                                                                        type: event.target.value as BotNode["type"],
-                                                                    })
-                                                                }
-                                                            >
-                                                                <option value="buttons">Reply Buttons (max 3)</option>
-                                                                <option value="list">List Message</option>
-                                                                <option value="text">Text Question</option>
-                                                                <option value="url_button">URL Button (website link)</option>
-                                                            </select>
-                                                        </div>
-
-                                                        {(node.type === "buttons" || node.type === "list") && (
-                                                            <button
-                                                                type="button"
-                                                                className={`${secondary} h-10 whitespace-nowrap`}
-                                                                onClick={() => addOption(node.id)}
-                                                                disabled={
-                                                                    node.type === "buttons" && node.options.length >= 3
-                                                                }
-                                                            >
-                                                                <Plus size={15} /> Add Option
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                    
 
 
                                                     {node.type === "list" && (
