@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     Activity,
     ArrowDown,
+    ArrowUp,
     Bot,
     Check,
     CirclePause,
@@ -1350,7 +1351,7 @@ export default function WhatsAppBotsPage() {
                                                     moveNode(draggedNodeId, node.id);
                                                 }
                                             }}
-                                            className={`rounded-2xl border p-4 transition ${draggedNodeId === node.id
+                                            className={`relative rounded-2xl border p-4 pl-12 transition ${draggedNodeId === node.id
                                                 ? "border-emerald-400 bg-emerald-50 opacity-50"
                                                 : getQuestionStatus(node, flow.nodes) === "pending"
                                                     ? "border-amber-300 bg-amber-50/50"
@@ -1361,6 +1362,26 @@ export default function WhatsAppBotsPage() {
                                                             : "border-blue-200 bg-blue-50/30"
                                                 }`}
                                         >
+                                            <div
+                                                className={`absolute inset-y-0 left-0 flex w-7 items-center justify-center rounded-l-2xl ${getQuestionStatus(node, flow.nodes) === "pending"
+                                                    ? "bg-amber-100 text-amber-800"
+                                                    : getQuestionStatus(node, flow.nodes) === "connected"
+                                                        ? "bg-emerald-100 text-emerald-800"
+                                                        : getQuestionStatus(node, flow.nodes) === "end"
+                                                            ? "bg-slate-200 text-slate-700"
+                                                            : "bg-blue-100 text-blue-800"
+                                                    }`}
+                                            >
+                                                <span className="rotate-180 whitespace-nowrap text-[10px] font-bold tracking-wide [writing-mode:vertical-rl]">
+                                                    {getQuestionStatus(node, flow.nodes) === "pending"
+                                                        ? "Pending"
+                                                        : getQuestionStatus(node, flow.nodes) === "connected"
+                                                            ? "Connected"
+                                                            : getQuestionStatus(node, flow.nodes) === "end"
+                                                                ? "End Question"
+                                                                : "URL Button"}
+                                                </span>
+                                            </div>
                                             <div className="mb-4 flex items-center justify-between gap-3">
                                                 <button
                                                     type="button"
@@ -1396,7 +1417,16 @@ export default function WhatsAppBotsPage() {
                                                         }
                                                     }}
                                                 >
-                                                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-700">
+                                                    <span
+                                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-sm font-bold ${getQuestionStatus(node, flow.nodes) === "pending"
+                                                            ? "border-amber-300 bg-amber-100 text-amber-800"
+                                                            : getQuestionStatus(node, flow.nodes) === "connected"
+                                                                ? "border-emerald-300 bg-emerald-100 text-emerald-800"
+                                                                : getQuestionStatus(node, flow.nodes) === "end"
+                                                                    ? "border-slate-300 bg-slate-200 text-slate-700"
+                                                                    : "border-blue-300 bg-blue-100 text-blue-800"
+                                                            }`}
+                                                    >
                                                         {index + 1}
                                                     </span>
 
@@ -1406,27 +1436,11 @@ export default function WhatsAppBotsPage() {
                                                                 {node.questionName?.trim() || `Question ${index + 1}`}
                                                             </h3>
 
-                                                            <span
-                                                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${getQuestionStatus(node, flow.nodes) === "pending"
-                                                                    ? "bg-amber-100 text-amber-800"
-                                                                    : getQuestionStatus(node, flow.nodes) === "connected"
-                                                                        ? "bg-emerald-100 text-emerald-800"
-                                                                        : getQuestionStatus(node, flow.nodes) === "end"
-                                                                            ? "bg-slate-200 text-slate-700"
-                                                                            : "bg-blue-100 text-blue-800"
-                                                                    }`}
-                                                            >
-                                                                {getQuestionStatus(node, flow.nodes) === "pending"
-                                                                    ? "Mapping Pending"
-                                                                    : getQuestionStatus(node, flow.nodes) === "connected"
-                                                                        ? "Connected"
-                                                                        : getQuestionStatus(node, flow.nodes) === "end"
-                                                                            ? "End Question"
-                                                                            : "URL Button"}
-                                                            </span>
+
 
                                                             {(() => {
-                                                                const linkedQuestions = flow.nodes.flatMap((source, sourceIndex) =>
+                                                                // Parent Questions
+                                                                const parentQuestions = flow.nodes.flatMap((source, sourceIndex) =>
                                                                     source.options.some((option) => option.nextNodeId === node.id)
                                                                         ? [{
                                                                             id: source.id,
@@ -1436,46 +1450,99 @@ export default function WhatsAppBotsPage() {
                                                                         : []
                                                                 );
 
-                                                                return linkedQuestions.length > 0 ? (
-                                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                                                                            Linked to
-                                                                        </span>
+                                                                // Child Questions
+                                                                const childQuestions = node.options
+                                                                    .map((option) => {
+                                                                        const childIndex = flow.nodes.findIndex(
+                                                                            (child) => child.id === option.nextNodeId
+                                                                        );
 
-                                                                        {linkedQuestions.map((linkedQuestion, linkedIndex) => (
-                                                                            <span key={linkedQuestion.id} className="inline-flex items-center">
-                                                                                {linkedIndex > 0 && (
-                                                                                    <span className="mr-1 text-sm text-slate-500">,</span>
-                                                                                )}
+                                                                        if (childIndex === -1) return null;
 
-                                                                                <button
-                                                                                    type="button"
-                                                                                    title={`Go to Question ${linkedQuestion.number}`}
-                                                                                    className="text-sm font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900"
-                                                                                    onClick={(event) => {
-                                                                                        event.stopPropagation();
-                                                                                        setExpandedNodeId(linkedQuestion.id);
+                                                                        const child = flow.nodes[childIndex];
 
-                                                                                        document
-                                                                                            .getElementById(`bot-question-${linkedQuestion.id}`)
-                                                                                            ?.scrollIntoView({
-                                                                                                behavior: "smooth",
-                                                                                                block: "center",
-                                                                                            });
-                                                                                    }}
-                                                                                >
-                                                                                    {linkedQuestion.name
-                                                                                        ? `${linkedQuestion.number} ${linkedQuestion.name}`
-                                                                                        : `Question ${linkedQuestion.number}`}
-                                                                                </button>
-                                                                            </span>
-                                                                        ))}
+                                                                        return {
+                                                                            id: child.id,
+                                                                            number: childIndex + 1,
+                                                                            name: child.questionName?.trim() || "",
+                                                                        };
+                                                                    })
+                                                                    .filter((child): child is NonNullable<typeof child> => child !== null)
+                                                                    .filter((child, index, array) =>
+                                                                        array.findIndex((item) => item.id === child.id) === index
+                                                                    );
+
+                                                                const renderQuestionLink = (
+                                                                    linkedQuestion: {
+                                                                        id: string;
+                                                                        number: number;
+                                                                        name: string;
+                                                                    }
+                                                                ) => (
+                                                                    <button
+                                                                        key={linkedQuestion.id}
+                                                                        type="button"
+                                                                        title={`Go to Question ${linkedQuestion.number}`}
+                                                                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold no-underline transition ${getQuestionStatus(node, flow.nodes) === "pending"
+                                                                            ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200"
+                                                                            : getQuestionStatus(node, flow.nodes) === "connected"
+                                                                                ? "border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
+                                                                                : getQuestionStatus(node, flow.nodes) === "end"
+                                                                                    ? "border-slate-300 bg-slate-200 text-slate-800 hover:bg-slate-300"
+                                                                                    : "border-blue-300 bg-blue-100 text-blue-900 hover:bg-blue-200"
+                                                                            }`}
+                                                                        onClick={(event) => {
+                                                                            event.stopPropagation();
+                                                                            setExpandedNodeId(linkedQuestion.id);
+
+                                                                            document
+                                                                                .getElementById(`bot-question-${linkedQuestion.id}`)
+                                                                                ?.scrollIntoView({
+                                                                                    behavior: "smooth",
+                                                                                    block: "center",
+                                                                                });
+                                                                        }}
+                                                                    >
+                                                                        {linkedQuestion.number} - {linkedQuestion.name || `Question ${linkedQuestion.number}`}
+                                                                    </button>
+                                                                );
+
+                                                                return parentQuestions.length > 0 || childQuestions.length > 0 ? (
+                                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                                        {parentQuestions.length > 0 && (
+                                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                                <span title="Parent Question" className="inline-flex items-center text-emerald-700">
+                                                                                    <ArrowUp size={16} strokeWidth={2.5} />
+                                                                                </span>
+                                                                                {parentQuestions.map((question, index) => (
+                                                                                    <span key={question.id} className="inline-flex items-center gap-1">
+                                                                                        {index > 0 && <span className="text-slate-400">,</span>}
+                                                                                        {renderQuestionLink(question)}
+                                                                                    </span>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
+
+                                                                        {childQuestions.length > 0 && (
+                                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                              <span title="Child Questions" className="inline-flex items-center text-emerald-700">
+    <ArrowDown size={16} strokeWidth={2.5} />
+</span>
+
+                                                                                {childQuestions.map((question, index) => (
+                                                                                    <span key={question.id} className="inline-flex items-center gap-1">
+                                                                                        {index > 0 && <span className="text-slate-400">,</span>}
+                                                                                        {renderQuestionLink(question)}
+                                                                                    </span>
+                                                                                ))}
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                 ) : null;
                                                             })()}
                                                         </div>
 
-                                                        <p className="truncate text-xs text-slate-500">
+                                                        <p className="mt-2 truncate text-xs text-slate-500">
                                                             {node.question.trim() || "Question text यहाँ लिखें"}
                                                         </p>
                                                     </div>
