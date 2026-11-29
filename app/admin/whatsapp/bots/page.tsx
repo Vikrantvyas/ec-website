@@ -33,6 +33,7 @@ type BotOption = {
 
 type BotNode = {
     id: string;
+    questionName?: string;
     question: string;
     type: "buttons" | "list" | "text" | "url_button";
     options: BotOption[];
@@ -105,8 +106,9 @@ function normalizeFlow(value: unknown): BotFlow {
         Array.isArray((value as BotFlow).nodes)
     ) {
         return {
-            nodes: (value as BotFlow).nodes.map((node) => ({
+            nodes: (value as BotFlow).nodes.map((node, index) => ({
                 ...node,
+                questionName: node.questionName?.trim() || `Question ${index + 1}`,
                 listButtonText: node.listButtonText ?? "Options",
                 delayMinutes: node.delayMinutes ?? 0,
                 followUpEnabled: node.followUpEnabled ?? false,
@@ -366,7 +368,7 @@ export default function WhatsAppBotsPage() {
 
         const normalizedFlow = normalizeFlow(bot.flow);
         setFlow(normalizedFlow);
-        setExpandedNodeId(normalizedFlow.nodes[0]?.id ?? null);
+        setExpandedNodeId(null);
 
         setBuilderTab("form");
         setError("");
@@ -1401,7 +1403,7 @@ export default function WhatsAppBotsPage() {
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex flex-wrap items-center gap-2">
                                                             <h3 className="font-semibold text-slate-900">
-                                                                Question {index + 1}
+                                                                {node.questionName?.trim() || `Question ${index + 1}`}
                                                             </h3>
 
                                                             <span
@@ -1479,14 +1481,14 @@ export default function WhatsAppBotsPage() {
                                                     />
                                                 </div>
                                                 <button
-    type="button"
-    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
-    title="Duplicate Question"
-    onClick={() => duplicateNode(node.id)}
->
-    <Copy size={14} />
-    Duplicate
-</button>
+                                                    type="button"
+                                                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
+                                                    title="Duplicate Question"
+                                                    onClick={() => duplicateNode(node.id)}
+                                                >
+                                                    <Copy size={14} />
+                                                    Duplicate
+                                                </button>
                                                 <button
                                                     type="button"
                                                     className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold transition ${node.followUpEnabled
@@ -1511,7 +1513,23 @@ export default function WhatsAppBotsPage() {
                                             </div>
                                             {expandedNodeId === node.id && (
                                                 <>
-                                                    <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,2fr)_minmax(220px,1fr)_auto]">
+                                                    <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(220px,1fr)_auto]">
+                                                        <div className="flex min-w-0 flex-col">
+                                                            <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
+                                                                Question Name *
+                                                            </label>
+                                                            <input
+                                                                className={`${field} h-10`}
+                                                                value={node.questionName ?? `Question ${index + 1}`}
+                                                                onChange={(event) =>
+                                                                    updateNode(node.id, {
+                                                                        questionName: event.target.value,
+                                                                    })
+                                                                }
+                                                                placeholder={`Question ${index + 1}`}
+                                                            />
+                                                        </div>
+
                                                         <div className="flex min-w-0 flex-col">
                                                             <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
                                                                 Question Text *
@@ -1741,11 +1759,13 @@ export default function WhatsAppBotsPage() {
                                                                                 {flow.nodes
                                                                                     .filter((target) => target.id !== node.id)
                                                                                     .map((target) => (
-                                                                                        <option key={target.id} value={target.id}>
-                                                                                            {target.question.trim()
-                                                                                                ? target.question.slice(0, 55)
-                                                                                                : `Question ${flow.nodes.indexOf(target) + 1}`}
-                                                                                        </option>
+                                                                                       <option key={target.id} value={target.id}>
+    {`Q${flow.nodes.indexOf(target) + 1} - ${target.questionName?.trim() || `Question ${flow.nodes.indexOf(target) + 1}`} - ${
+        target.question.trim()
+            ? target.question.slice(0, 55)
+            : "Question Text यहाँ लिखें"
+    }`}
+</option>
                                                                                     ))}
                                                                             </select>
 
