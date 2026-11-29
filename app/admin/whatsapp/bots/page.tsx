@@ -1445,9 +1445,16 @@ export default function WhatsAppBotsPage() {
                                                         data-no-card-toggle="true"
                                                         title="Delete Question"
                                                         onClick={(event) => {
-                                                            event.stopPropagation();
-                                                            deleteNode(node.id);
-                                                        }}
+    event.stopPropagation();
+
+    const confirmed = window.confirm(
+        `क्या आप "${node.questionName?.trim() || `Question ${index + 1}`}" को Delete करना चाहते हैं?\n\nइस Question से जुड़े Child Connections भी हट जाएँगे। यह Action वापस नहीं किया जा सकेगा।`
+    );
+
+    if (!confirmed) return;
+
+    deleteNode(node.id);
+}}
                                                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-red-600 hover:bg-red-100"
                                                     >
                                                         <Trash2 size={16} />
@@ -1467,6 +1474,8 @@ export default function WhatsAppBotsPage() {
                                                         )
                                                     }
                                                     onKeyDown={(event) => {
+                                                        if (event.target !== event.currentTarget) return;
+
                                                         if (event.key === "Enter" || event.key === " ") {
                                                             event.preventDefault();
                                                             setExpandedNodeId(
@@ -1564,8 +1573,8 @@ export default function WhatsAppBotsPage() {
                                                                         )}
 
                                                                         {expandedNodeId === node.id ? (
-                                                                            <div className="flex w-full md:w-1/2 items-end gap-2">
-                                                                                <div className="w-[30%] min-w-0">
+                                                                            <div className="flex w-full items-end gap-2">
+                                                                                <div className="w-[25%] min-w-0">
                                                                                     <label className="mb-1 block text-xs font-medium text-slate-600">
                                                                                         Question Name
                                                                                     </label>
@@ -1602,6 +1611,26 @@ export default function WhatsAppBotsPage() {
                                                                                         <option value="url_button">URL Button</option>
                                                                                     </select>
                                                                                 </div>
+
+                                                                                {node.type === "list" && (
+                                                                                    <div className="w-[25%] min-w-0">
+                                                                                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                                                                                            List Button Text
+                                                                                        </label>
+                                                                                        <input
+                                                                                            className="h-10 w-full min-w-0 rounded-lg border border-emerald-300 bg-white px-2 text-sm outline-none focus:ring-2 focus:ring-emerald-100"
+                                                                                            value={node.listButtonText ?? "Options"}
+                                                                                            maxLength={20}
+                                                                                            placeholder="Options"
+                                                                                            onClick={(event) => event.stopPropagation()}
+                                                                                            onChange={(event) =>
+                                                                                                updateNode(node.id, {
+                                                                                                    listButtonText: event.target.value,
+                                                                                                })
+                                                                                            }
+                                                                                        />
+                                                                                    </div>
+                                                                                )}
 
                                                                                 {(node.type === "buttons" || node.type === "list") && (
                                                                                     <button
@@ -1738,28 +1767,10 @@ export default function WhatsAppBotsPage() {
                                             </div>
                                             {expandedNodeId === node.id && (
                                                 <>
+
+
+
                                                     
-
-
-                                                    {node.type === "list" && (
-                                                        <label className="mb-4 block space-y-1.5 text-sm font-medium text-slate-700">
-                                                            List Button Text *
-                                                            <input
-                                                                className={field}
-                                                                value={node.listButtonText ?? "Options"}
-                                                                onChange={(event) =>
-                                                                    updateNode(node.id, {
-                                                                        listButtonText: event.target.value,
-                                                                    })
-                                                                }
-                                                                maxLength={20}
-                                                                placeholder="Options"
-                                                            />
-                                                            <span className="block text-xs text-slate-500">
-                                                                {(node.listButtonText ?? "Options").length}/20 characters
-                                                            </span>
-                                                        </label>
-                                                    )}
                                                     {index === 0 &&
                                                         selectedTemplateId &&
                                                         (() => {
