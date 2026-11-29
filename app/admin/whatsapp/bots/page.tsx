@@ -1428,7 +1428,11 @@ export default function WhatsAppBotsPage() {
                                                             {(() => {
                                                                 const linkedQuestions = flow.nodes.flatMap((source, sourceIndex) =>
                                                                     source.options.some((option) => option.nextNodeId === node.id)
-                                                                        ? [{ id: source.id, number: sourceIndex + 1 }]
+                                                                        ? [{
+                                                                            id: source.id,
+                                                                            number: sourceIndex + 1,
+                                                                            name: source.questionName?.trim() || "",
+                                                                        }]
                                                                         : []
                                                                 );
 
@@ -1460,7 +1464,9 @@ export default function WhatsAppBotsPage() {
                                                                                             });
                                                                                     }}
                                                                                 >
-                                                                                    Question {linkedQuestion.number}
+                                                                                    {linkedQuestion.name
+                                                                                        ? `${linkedQuestion.number} ${linkedQuestion.name}`
+                                                                                        : `Question ${linkedQuestion.number}`}
                                                                                 </button>
                                                                             </span>
                                                                         ))}
@@ -1759,13 +1765,12 @@ export default function WhatsAppBotsPage() {
                                                                                 {flow.nodes
                                                                                     .filter((target) => target.id !== node.id)
                                                                                     .map((target) => (
-                                                                                       <option key={target.id} value={target.id}>
-    {`Q${flow.nodes.indexOf(target) + 1} - ${target.questionName?.trim() || `Question ${flow.nodes.indexOf(target) + 1}`} - ${
-        target.question.trim()
-            ? target.question.slice(0, 55)
-            : "Question Text यहाँ लिखें"
-    }`}
-</option>
+                                                                                        <option key={target.id} value={target.id}>
+                                                                                            {`Q${flow.nodes.indexOf(target) + 1} - ${target.questionName?.trim() || `Question ${flow.nodes.indexOf(target) + 1}`} - ${target.question.trim()
+                                                                                                ? target.question.slice(0, 55)
+                                                                                                : "Question Text यहाँ लिखें"
+                                                                                                }`}
+                                                                                        </option>
                                                                                     ))}
                                                                             </select>
 
