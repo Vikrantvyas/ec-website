@@ -1339,6 +1339,21 @@ export default function WhatsAppBotsPage() {
                                     {flow.nodes.map((node, index) => (
                                         <div
                                             id={`bot-question-${node.id}`}
+                                            onClick={(event) => {
+                                                const target = event.target as HTMLElement;
+
+                                                if (
+                                                    target.closest(
+                                                        'button, input, textarea, select, a, [data-no-card-toggle="true"]'
+                                                    )
+                                                ) {
+                                                    return;
+                                                }
+
+                                                setExpandedNodeId(
+                                                    expandedNodeId === node.id ? null : node.id
+                                                );
+                                            }}
                                             key={node.id}
                                             onDragOver={(event) => {
                                                 event.preventDefault();
@@ -1351,54 +1366,98 @@ export default function WhatsAppBotsPage() {
                                                     moveNode(draggedNodeId, node.id);
                                                 }
                                             }}
-                                            className={`relative rounded-2xl border p-4 pl-12 transition ${draggedNodeId === node.id
-                                                ? "border-emerald-400 bg-emerald-50 opacity-50"
-                                                : getQuestionStatus(node, flow.nodes) === "pending"
-                                                    ? "border-amber-300 bg-amber-50/50"
-                                                    : getQuestionStatus(node, flow.nodes) === "connected"
-                                                        ? "border-emerald-300 bg-emerald-50/30"
-                                                        : getQuestionStatus(node, flow.nodes) === "end"
-                                                            ? "border-slate-300 bg-slate-100/70"
-                                                            : "border-blue-200 bg-blue-50/30"
-                                                }`}
+                                           className={`relative min-h-[180px] rounded-2xl border p-4 pl-12 transition ${
+    draggedNodeId === node.id
+        ? "border-emerald-400 bg-emerald-50 opacity-50"
+        : getQuestionStatus(node, flow.nodes) === "pending"
+            ? "border-amber-300 bg-amber-50/50"
+            : getQuestionStatus(node, flow.nodes) === "connected"
+                ? "border-emerald-300 bg-emerald-50/30"
+                : getQuestionStatus(node, flow.nodes) === "end"
+                    ? "border-slate-300 bg-slate-100/70"
+                    : "border-blue-200 bg-blue-50/30"
+}`}
                                         >
+
                                             <div
-                                                className={`absolute inset-y-0 left-0 flex w-7 items-center justify-center rounded-l-2xl ${getQuestionStatus(node, flow.nodes) === "pending"
-                                                    ? "bg-amber-100 text-amber-800"
-                                                    : getQuestionStatus(node, flow.nodes) === "connected"
-                                                        ? "bg-emerald-100 text-emerald-800"
-                                                        : getQuestionStatus(node, flow.nodes) === "end"
-                                                            ? "bg-slate-200 text-slate-700"
-                                                            : "bg-blue-100 text-blue-800"
+                                                data-no-card-toggle="true"
+                                                draggable
+                                                title="Drag to reorder question"
+                                                onDragStart={(event) => {
+                                                    event.stopPropagation();
+                                                    setDraggedNodeId(node.id);
+                                                    event.dataTransfer.effectAllowed = "move";
+                                                    event.dataTransfer.setData("text/plain", node.id);
+                                                }}
+                                                onDragEnd={() => setDraggedNodeId(null)}
+                                                className={`group absolute inset-y-0 left-0 flex w-10 flex-col items-center justify-between rounded-l-2xl py-3 cursor-grab active:cursor-grabbing ${getQuestionStatus(node, flow.nodes) === "pending"
+                                                        ? "bg-amber-100 text-amber-800"
+                                                        : getQuestionStatus(node, flow.nodes) === "connected"
+                                                            ? "bg-emerald-100 text-emerald-800"
+                                                            : getQuestionStatus(node, flow.nodes) === "end"
+                                                                ? "bg-slate-200 text-slate-700"
+                                                                : "bg-blue-100 text-blue-800"
                                                     }`}
                                             >
-                                                <span className="rotate-180 whitespace-nowrap text-[10px] font-bold tracking-wide [writing-mode:vertical-rl]">
-                                                    {getQuestionStatus(node, flow.nodes) === "pending"
-                                                        ? "Pending"
-                                                        : getQuestionStatus(node, flow.nodes) === "connected"
-                                                            ? "Connected"
-                                                            : getQuestionStatus(node, flow.nodes) === "end"
-                                                                ? "End Question"
-                                                                : "URL Button"}
+                                                {/* Question Number */}
+                                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-current bg-white/70 text-sm font-bold">
+                                                    {index + 1}
                                                 </span>
+
+                                                {/* Fixed Move Icon */}
+                                                <GripVertical
+                                                    size={20}
+                                                    className="shrink-0 opacity-70"
+                                                />
+
+                                                {/* Question Actions */}
+                                                <div className="flex shrink-0 flex-col items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        data-no-card-toggle="true"
+                                                        title="Duplicate Question"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            duplicateNode(node.id);
+                                                        }}
+                                                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-blue-600 hover:bg-blue-100"
+                                                    >
+                                                        <Copy size={15} />
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        data-no-card-toggle="true"
+                                                        title="Follow-up Settings"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            setFollowUpModalNodeId(node.id);
+                                                        }}
+                                                        className={`flex h-7 w-7 items-center justify-center rounded-lg bg-white ${node.followUpEnabled
+                                                                ? "text-emerald-600 hover:bg-emerald-100"
+                                                                : "text-slate-600 hover:bg-slate-100"
+                                                            }`}
+                                                    >
+                                                        <Activity size={15} />
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        data-no-card-toggle="true"
+                                                        title="Delete Question"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            deleteNode(node.id);
+                                                        }}
+                                                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-red-600 hover:bg-red-100"
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </div>
                                             </div>
+
                                             <div className="mb-4 flex items-center justify-between gap-3">
-                                                <button
-                                                    type="button"
-                                                    draggable
-                                                    title="Drag to reorder question"
-                                                    className="cursor-grab touch-none rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-emerald-600 active:cursor-grabbing"
-                                                    onDragStart={(event) => {
-                                                        event.stopPropagation();
-                                                        setDraggedNodeId(node.id);
-                                                        event.dataTransfer.effectAllowed = "move";
-                                                        event.dataTransfer.setData("text/plain", node.id);
-                                                    }}
-                                                    onDragEnd={() => setDraggedNodeId(null)}
-                                                    onClick={(event) => event.stopPropagation()}
-                                                >
-                                                    <GripVertical size={20} />
-                                                </button>
+
                                                 <div
                                                     role="button"
                                                     tabIndex={0}
@@ -1417,29 +1476,12 @@ export default function WhatsAppBotsPage() {
                                                         }
                                                     }}
                                                 >
-                                                    <span
-                                                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-sm font-bold ${getQuestionStatus(node, flow.nodes) === "pending"
-                                                            ? "border-amber-300 bg-amber-100 text-amber-800"
-                                                            : getQuestionStatus(node, flow.nodes) === "connected"
-                                                                ? "border-emerald-300 bg-emerald-100 text-emerald-800"
-                                                                : getQuestionStatus(node, flow.nodes) === "end"
-                                                                    ? "border-slate-300 bg-slate-200 text-slate-700"
-                                                                    : "border-blue-300 bg-blue-100 text-blue-800"
-                                                            }`}
-                                                    >
-                                                        {index + 1}
-                                                    </span>
+
 
                                                     <div className="min-w-0 flex-1">
-                                                        <div className="flex flex-wrap items-center gap-2">
-                                                            <h3 className="font-semibold text-slate-900">
-                                                                {node.questionName?.trim() || `Question ${index + 1}`}
-                                                            </h3>
 
-
-
+                                                        <div className="space-y-1.5">
                                                             {(() => {
-                                                                // Parent Questions
                                                                 const parentQuestions = flow.nodes.flatMap((source, sourceIndex) =>
                                                                     source.options.some((option) => option.nextNodeId === node.id)
                                                                         ? [{
@@ -1450,7 +1492,6 @@ export default function WhatsAppBotsPage() {
                                                                         : []
                                                                 );
 
-                                                                // Child Questions
                                                                 const childQuestions = node.options
                                                                     .map((option) => {
                                                                         const childIndex = flow.nodes.findIndex(
@@ -1483,7 +1524,7 @@ export default function WhatsAppBotsPage() {
                                                                         key={linkedQuestion.id}
                                                                         type="button"
                                                                         title={`Go to Question ${linkedQuestion.number}`}
-                                                                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold no-underline transition ${getQuestionStatus(node, flow.nodes) === "pending"
+                                                                        className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold transition ${getQuestionStatus(node, flow.nodes) === "pending"
                                                                             ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-200"
                                                                             : getQuestionStatus(node, flow.nodes) === "connected"
                                                                                 ? "border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200"
@@ -1507,12 +1548,12 @@ export default function WhatsAppBotsPage() {
                                                                     </button>
                                                                 );
 
-                                                                return parentQuestions.length > 0 || childQuestions.length > 0 ? (
-                                                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                                return (
+                                                                    <>
                                                                         {parentQuestions.length > 0 && (
                                                                             <div className="flex flex-wrap items-center gap-1">
-                                                                                <span title="Parent Question" className="inline-flex items-center text-emerald-700">
-                                                                                    <ArrowUp size={16} strokeWidth={2.5} />
+                                                                                <span className="text-xs font-semibold text-emerald-700">
+                                                                                    <ArrowUp size={14} className="inline" />
                                                                                 </span>
                                                                                 {parentQuestions.map((question, index) => (
                                                                                     <span key={question.id} className="inline-flex items-center gap-1">
@@ -1523,70 +1564,110 @@ export default function WhatsAppBotsPage() {
                                                                             </div>
                                                                         )}
 
-                                                                        {childQuestions.length > 0 && (
-                                                                            <div className="flex flex-wrap items-center gap-1">
-                                                                              <span title="Child Questions" className="inline-flex items-center text-emerald-700">
-    <ArrowDown size={16} strokeWidth={2.5} />
-</span>
+                                                                        <h3 className="font-semibold text-slate-900">
+                                                                            {node.questionName?.trim() || `Question ${index + 1}`}
+                                                                        </h3>
 
-                                                                                {childQuestions.map((question, index) => (
-                                                                                    <span key={question.id} className="inline-flex items-center gap-1">
-                                                                                        {index > 0 && <span className="text-slate-400">,</span>}
-                                                                                        {renderQuestionLink(question)}
-                                                                                    </span>
-                                                                                ))}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-                                                                ) : null;
+
+                                                                    </>
+                                                                );
                                                             })()}
                                                         </div>
 
-                                                        <p className="mt-2 truncate text-xs text-slate-500">
-                                                            {node.question.trim() || "Question text यहाँ लिखें"}
-                                                        </p>
+                                                        <div className="mt-2 space-y-3">
+                                                            <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                                                                {node.question.trim() || "Question text यहाँ लिखें"}
+                                                            </p>
+
+                                                            {expandedNodeId !== node.id &&
+                                                                (node.type === "buttons" || node.type === "list") &&
+                                                                node.options.length > 0 && (
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {node.options.map((option) => (
+                                                                            <span
+                                                                                key={option.id}
+                                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-emerald-700"
+                                                                            >
+                                                                                <span>↩</span>
+                                                                                {option.title}
+
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+
+                                                            {expandedNodeId !== node.id &&
+                                                                node.type === "url_button" &&
+                                                                node.urlButtonText?.trim() && (
+                                                                    <div>
+                                                                        <span className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-blue-700">
+                                                                            ↗ {node.urlButtonText}
+                                                                        </span>
+                                                                    </div>
+                                                                )}
+                                                            {(() => {
+                                                                const childQuestions = node.options
+                                                                    .map((option) => {
+                                                                        const childIndex = flow.nodes.findIndex(
+                                                                            (child) => child.id === option.nextNodeId
+                                                                        );
+
+                                                                        if (childIndex === -1) return null;
+
+                                                                        const child = flow.nodes[childIndex];
+
+                                                                        return {
+                                                                            id: child.id,
+                                                                            number: childIndex + 1,
+                                                                            name: child.questionName?.trim() || "",
+                                                                        };
+                                                                    })
+                                                                    .filter((child): child is NonNullable<typeof child> => child !== null)
+                                                                    .filter((child, index, array) =>
+                                                                        array.findIndex((item) => item.id === child.id) === index
+                                                                    );
+
+                                                                if (childQuestions.length === 0) return null;
+
+                                                                return (
+                                                                    <div className="flex flex-wrap items-center gap-1">
+                                                                        <ArrowDown size={16} className="text-emerald-700" />
+                                                                        {childQuestions.map((question, index) => (
+                                                                            <span key={question.id} className="inline-flex items-center gap-1">
+                                                                                {index > 0 && <span className="text-slate-400">,</span>}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    title={`Go to Question ${question.number}`}
+                                                                                    className="inline-flex items-center rounded border border-emerald-300 bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-200"
+                                                                                    onClick={(event) => {
+                                                                                        event.stopPropagation();
+                                                                                        setExpandedNodeId(question.id);
+                                                                                        document
+                                                                                            .getElementById(`bot-question-${question.id}`)
+                                                                                            ?.scrollIntoView({
+                                                                                                behavior: "smooth",
+                                                                                                block: "center",
+                                                                                            });
+                                                                                    }}
+                                                                                >
+                                                                                    {question.number} - {question.name || `Question ${question.number}`}
+                                                                                </button>
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                );
+                                                            })()}
+
+                                                        </div>
                                                     </div>
 
-                                                    <ArrowDown
-                                                        size={18}
-                                                        className={`shrink-0 text-slate-500 transition-transform ${expandedNodeId === node.id ? "rotate-180" : ""
-                                                            }`}
-                                                    />
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-50"
-                                                    title="Duplicate Question"
-                                                    onClick={() => duplicateNode(node.id)}
-                                                >
-                                                    <Copy size={14} />
-                                                    Duplicate
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`shrink-0 rounded-lg border px-3 py-2 text-xs font-semibold transition ${node.followUpEnabled
-                                                        ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                                                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                                                        }`}
-                                                    onClick={() => {
-                                                        setExpandedNodeId(node.id);
-                                                        setFollowUpModalNodeId(node.id);
-                                                    }}
-                                                >
-                                                    {node.followUpEnabled ? "Follow-up ON" : "Follow-up"}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className="rounded-lg p-2 text-red-500 hover:bg-red-50"
-                                                    title="Delete Question"
-                                                    onClick={() => deleteNode(node.id)}
-                                                >
-                                                    <Trash2 size={17} />
-                                                </button>
+
+
                                             </div>
                                             {expandedNodeId === node.id && (
                                                 <>
-                                                    <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(180px,1fr)_minmax(0,2fr)_minmax(220px,1fr)_auto]">
+                                                    <div className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(150px,0.8fr)_minmax(0,2.8fr)_minmax(180px,0.9fr)_auto]">
                                                         <div className="flex min-w-0 flex-col">
                                                             <label className="mb-1.5 h-5 text-sm font-medium leading-5 text-slate-700">
                                                                 Question Name *
@@ -1855,11 +1936,16 @@ export default function WhatsAppBotsPage() {
                                                             </div>
                                                         </div>
                                                     )}
+
                                                 </>
                                             )}
+
+
                                         </div>
                                     ))}
-                                    {followUpModalNodeId &&
+
+
+                                    {followUpModalNodeId && (
                                         (() => {
                                             const followUpNode = flow.nodes.find(
                                                 (item) => item.id === followUpModalNodeId
@@ -2092,7 +2178,7 @@ export default function WhatsAppBotsPage() {
                                                     </div>
                                                 </div>
                                             );
-                                        })()}
+                                        })())}
                                     <button
                                         className={`${secondary} w-full border-dashed py-3`}
                                         onClick={addNode}
