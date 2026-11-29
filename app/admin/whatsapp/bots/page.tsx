@@ -1445,16 +1445,16 @@ export default function WhatsAppBotsPage() {
                                                         data-no-card-toggle="true"
                                                         title="Delete Question"
                                                         onClick={(event) => {
-    event.stopPropagation();
+                                                            event.stopPropagation();
 
-    const confirmed = window.confirm(
-        `क्या आप "${node.questionName?.trim() || `Question ${index + 1}`}" को Delete करना चाहते हैं?\n\nइस Question से जुड़े Child Connections भी हट जाएँगे। यह Action वापस नहीं किया जा सकेगा।`
-    );
+                                                            const confirmed = window.confirm(
+                                                                `क्या आप "${node.questionName?.trim() || `Question ${index + 1}`}" को Delete करना चाहते हैं?\n\nइस Question से जुड़े Child Connections भी हट जाएँगे। यह Action वापस नहीं किया जा सकेगा।`
+                                                            );
 
-    if (!confirmed) return;
+                                                            if (!confirmed) return;
 
-    deleteNode(node.id);
-}}
+                                                            deleteNode(node.id);
+                                                        }}
                                                         className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-red-600 hover:bg-red-100"
                                                     >
                                                         <Trash2 size={16} />
@@ -1662,8 +1662,8 @@ export default function WhatsAppBotsPage() {
                                                             {expandedNodeId === node.id ? (
                                                                 <textarea
                                                                     id={`bot-question-input-${node.id}`}
-                                                                    className="w-full min-h-[70px] rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:ring-2 focus:ring-emerald-100"
-                                                                    rows={2}
+                                                                    className="w-full min-h-[100px] rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:ring-2 focus:ring-emerald-100"
+                                                                    rows={3}
                                                                     value={node.question}
                                                                     onClick={(event) => event.stopPropagation()}
                                                                     onChange={(event) =>
@@ -1770,7 +1770,7 @@ export default function WhatsAppBotsPage() {
 
 
 
-                                                    
+
                                                     {index === 0 &&
                                                         selectedTemplateId &&
                                                         (() => {
