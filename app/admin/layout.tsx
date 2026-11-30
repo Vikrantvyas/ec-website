@@ -107,11 +107,11 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
   if (isPublicPage) return <>{children}</>;
 
   const isSuperAdmin =
-  roleName.trim().toLowerCase() === "super admin";
+    roleName.trim().toLowerCase() === "super admin";
 
-const filteredMenu = isSuperAdmin
-  ? adminMenu
-  : adminMenu.filter((item) =>
+  const filteredMenu = isSuperAdmin
+    ? adminMenu
+    : adminMenu.filter((item) =>
       permissions.includes(item.name)
     );
 
@@ -224,8 +224,16 @@ const filteredMenu = isSuperAdmin
 
         </div>
 
-        <main className="flex-1 overflow-auto">
-          <div className="px-4 py-4">{children}</div>
+               <main className="flex-1 overflow-auto">
+          <div
+            className={
+              pathname === "/admin/whatsapp/inbox"
+                ? "h-full"
+                : "px-4 py-4"
+            }
+          >
+            {children}
+          </div>
         </main>
 
       </div>

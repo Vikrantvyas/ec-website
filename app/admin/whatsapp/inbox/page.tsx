@@ -1371,7 +1371,7 @@ export default function WhatsAppInboxPage() {
     }
 
     return (
-        <main className="flex h-[calc(100dvh-96px)] min-h-[480px] flex-col overflow-hidden bg-white text-[#111b21]">
+        <main className="flex h-full min-h-[480px] flex-col overflow-hidden bg-white text-[#111b21]">
             {/* Compact page header */}
 
 
@@ -1406,54 +1406,54 @@ export default function WhatsAppInboxPage() {
                 >
 
                     {loading ? (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5">
-        <div className="relative flex size-16 items-center justify-center">
-            <div className="absolute inset-0 animate-ping rounded-full bg-green-100 opacity-60" />
-            <div className="relative flex size-14 items-center justify-center rounded-full bg-green-50">
-                <LoaderCircle
-                    size={30}
-                    className="animate-spin text-[#008069]"
-                />
-            </div>
-        </div>
+                        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5">
+                            <div className="relative flex size-16 items-center justify-center">
+                                <div className="absolute inset-0 animate-ping rounded-full bg-green-100 opacity-60" />
+                                <div className="relative flex size-14 items-center justify-center rounded-full bg-green-50">
+                                    <LoaderCircle
+                                        size={30}
+                                        className="animate-spin text-[#008069]"
+                                    />
+                                </div>
+                            </div>
 
-        <div className="text-center">
-            <p className="text-sm font-semibold text-gray-700">
-                Chats load ho rahi hain...
-            </p>
-            <p className="mt-1 text-xs text-gray-500">
-                Please wait, Inbox taiyar ho raha hai.
-            </p>
-        </div>
+                            <div className="text-center">
+                                <p className="text-sm font-semibold text-gray-700">
+                                    Chats load ho rahi hain...
+                                </p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    Please wait, Inbox taiyar ho raha hai.
+                                </p>
+                            </div>
 
-        <div className="w-full max-w-[220px] space-y-3 pt-2">
-            {[1, 2, 3, 4].map((item) => (
-                <div key={item} className="flex animate-pulse items-center gap-3">
-                    <div className="size-10 shrink-0 rounded-full bg-gray-200" />
-                    <div className="flex-1 space-y-2">
-                        <div className="h-3 w-2/3 rounded bg-gray-200" />
-                        <div className="h-2.5 w-full rounded bg-gray-100" />
-                    </div>
-                </div>
-            ))}
-        </div>
-    </div>
-) : (
-    <InboxBulkActions
-        conversations={conversations}
-        selectedPhone={selectedPhone}
-        formSubmittedPhones={formSubmittedPhones}
-        contacts={contacts}
-        inbound={inbound}
-        logs={logs}
-        botTemplates={botTemplates}
-        selectedBotId={selectedBotId}
-        onSelectedBotIdChange={setSelectedBotId}
-        activeBotPhones={activeBotPhones}
-        onOpenConversation={openConversation}
-        onRefreshInbox={loadInbox}
-    />
-)}
+                            <div className="w-full max-w-[220px] space-y-3 pt-2">
+                                {[1, 2, 3, 4].map((item) => (
+                                    <div key={item} className="flex animate-pulse items-center gap-3">
+                                        <div className="size-10 shrink-0 rounded-full bg-gray-200" />
+                                        <div className="flex-1 space-y-2">
+                                            <div className="h-3 w-2/3 rounded bg-gray-200" />
+                                            <div className="h-2.5 w-full rounded bg-gray-100" />
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : (
+                        <InboxBulkActions
+                            conversations={conversations}
+                            selectedPhone={selectedPhone}
+                            formSubmittedPhones={formSubmittedPhones}
+                            contacts={contacts}
+                            inbound={inbound}
+                            logs={logs}
+                            botTemplates={botTemplates}
+                            selectedBotId={selectedBotId}
+                            onSelectedBotIdChange={setSelectedBotId}
+                            activeBotPhones={activeBotPhones}
+                            onOpenConversation={openConversation}
+                            onRefreshInbox={loadInbox}
+                        />
+                    )}
 
 
                 </aside>
@@ -1467,7 +1467,7 @@ export default function WhatsAppInboxPage() {
                         <>
                             {/* Chat contact header */}
 
-                            <header className="relative z-0 flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-1.5 shadow-md sm:px-4">
+                            <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-1.5 shadow-lg sm:px-4">
 
                                 <button
                                     type="button"
@@ -1516,311 +1516,312 @@ export default function WhatsAppInboxPage() {
                                         <span>{selectedPhone}</span>
                                     </div>
                                 </div>
-                            </header>
-                            {/* Bot Starter */}
+                                {/* Bot Starter */}
 
-                            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-3 py-2 sm:px-4">
-                                <select
-                                    value={selectedBotId}
-                                    onChange={(event) => setSelectedBotId(event.target.value)}
-                                    disabled={botLoading}
-                                    className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#008069]"
-                                >
-                                    <option value="">Select an active bot...</option>
-                                    {botTemplates.map((bot) => (
-                                        <option key={bot.id} value={bot.id}>
-                                            {bot.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                                    <select
+                                        value={selectedBotId}
+                                        onChange={(event) => setSelectedBotId(event.target.value)}
+                                        disabled={botLoading}
+                                        className="w-40 max-w-[38vw] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#008069] sm:w-48"
+                                    >
+                                        <option value="">Select an active bot...</option>
+                                        {botTemplates.map((bot) => (
+                                            <option key={bot.id} value={bot.id}>
+                                                {bot.name}
+                                            </option>
+                                        ))}
+                                    </select>
 
-                                <button
-                                    type="button"
-                                    disabled={
-                                        !selectedBotId ||
-                                        !selectedPhone ||
-                                        botLoading ||
-                                        selectedBotActive
-                                    }
-                                    onClick={async () => {
-                                        const phone = normalizePhone(selectedPhone);
-
-                                        if (!selectedBotId || !phone || botLoading) return;
-
-                                        setBotLoading(true);
-                                        setError("");
-                                        setNotice("");
-
-                                        try {
-                                            const bot = botTemplates.find(
-                                                (item) => item.id === selectedBotId
-                                            );
-
-                                            if (!bot) {
-                                                throw new Error("Selected Bot nahi mila.");
-                                            }
-
-                                            const { data: existingSession, error: sessionError } =
-                                                await supabase
-                                                    .from("whatsapp_bot_sessions")
-                                                    .select("id")
-                                                    .eq("phone_number", phone)
-                                                    .eq("status", "active")
-                                                    .maybeSingle();
-
-                                            if (sessionError) throw sessionError;
-
-                                            if (existingSession) {
-                                                throw new Error(
-                                                    "Is customer ke liye ek active Bot Session pehle se chal raha hai."
-                                                );
-                                            }
-
-                                            const { data: botData, error: botError } = await supabase
-                                                .from("whatsapp_bot_templates")
-                                                .select("flow")
-                                                .eq("id", selectedBotId)
-                                                .eq("status", "active")
-                                                .single();
-
-                                            if (botError) throw botError;
-
-                                            const nodes = Array.isArray(botData.flow?.nodes)
-                                                ? botData.flow.nodes
-                                                : [];
-
-                                            if (nodes.length === 0) {
-                                                throw new Error("Is Bot mein koi Question nahi hai.");
-                                            }
-
-                                            // Step 1: Pehla Question prepare karein
-                                            const firstNode = nodes[0];
-
-                                            if (!firstNode.id || !firstNode.question?.trim()) {
-                                                throw new Error("First question ka message khaali hai.");
-                                            }
-
-                                            const options = Array.isArray(firstNode.options)
-                                                ? firstNode.options
-                                                : [];
-
-                                            let requestBody: Record<string, unknown>;
-                                            let loggedMessage = firstNode.question;
-                                            let loggedMessageType = "text";
-
-                                            if (firstNode.type === "text") {
-                                                requestBody = {
-                                                    to: phone,
-                                                    type: "text",
-                                                    message: firstNode.question,
-                                                };
-                                            } else if (firstNode.type === "buttons") {
-                                                if (options.length < 1 || options.length > 3) {
-                                                    throw new Error("Reply Buttons ke liye 1 se 3 options zaroori hain.");
-                                                }
-
-                                                requestBody = {
-                                                    to: phone,
-                                                    type: "buttons",
-                                                    message: firstNode.question,
-                                                    buttons: options.map((option: { id: string; title: string }) => ({
-                                                        id: option.id,
-                                                        title: option.title,
-                                                    })),
-                                                };
-
-                                                loggedMessageType = "interactive";
-                                                loggedMessage += "\n" + options
-                                                    .map((option: { title: string }) => `• ${option.title}`)
-                                                    .join("\n");
-                                            } else if (firstNode.type === "list") {
-                                                if (options.length < 1 || options.length > 10) {
-                                                    throw new Error("List ke liye 1 se 10 options zaroori hain.");
-                                                }
-
-                                                requestBody = {
-                                                    to: phone,
-                                                    type: "list",
-                                                    message: firstNode.question,
-                                                    button_text: "Options",
-                                                    sections: [
-                                                        {
-                                                            title: "Options",
-                                                            rows: options.map(
-                                                                (option: { id: string; title: string }) => ({
-                                                                    id: option.id,
-                                                                    title: option.title,
-                                                                })
-                                                            ),
-                                                        },
-                                                    ],
-                                                };
-
-                                                loggedMessageType = "interactive";
-                                                loggedMessage += "\n" + options
-                                                    .map((option: { title: string }) => `• ${option.title}`)
-                                                    .join("\n");
-                                            } else if (firstNode.type === "url_button") {
-                                                const buttonText = String(
-                                                    firstNode.urlButtonText ?? ""
-                                                ).trim();
-
-                                                const buttonUrl = String(
-                                                    firstNode.urlButtonUrl ?? ""
-                                                ).trim();
-
-                                                if (!buttonText) {
-                                                    throw new Error(
-                                                        "URL Button ka naam khaali hai."
-                                                    );
-                                                }
-
-                                                if (buttonText.length > 20) {
-                                                    throw new Error(
-                                                        "URL Button ka naam maximum 20 characters ka hona chahiye."
-                                                    );
-                                                }
-
-                                                let parsedUrl: URL;
-
-                                                try {
-                                                    parsedUrl = new URL(buttonUrl);
-                                                } catch {
-                                                    throw new Error(
-                                                        "URL Button ka URL sahi nahi hai."
-                                                    );
-                                                }
-
-                                                if (
-                                                    parsedUrl.protocol !== "https:" ||
-                                                    !parsedUrl.hostname.includes(".")
-                                                ) {
-                                                    throw new Error(
-                                                        "URL Button ke liye valid HTTPS URL chahiye."
-                                                    );
-                                                }
-
-                                                loggedMessage =
-                                                    `${firstNode.question}\n\n${buttonText}: ${parsedUrl.href}`;
-
-                                                requestBody = {
-                                                    to: phone,
-                                                    type: "text",
-                                                    message: loggedMessage,
-                                                };
-
-                                                loggedMessageType = "text";
-                                            } else {
-                                                throw new Error(
-                                                    "Question type Text, Buttons, List ya URL Button hona chahiye."
-                                                );
-                                            }
-
-                                            // Step 2: WhatsApp par pehla question bhejein
-                                            const { data: sendData, error: sendError } =
-                                                await supabase.functions.invoke("whatsapp-send", {
-                                                    body: requestBody,
-                                                });
-
-                                            if (sendError) throw sendError;
-
-                                            if (!sendData?.success || !sendData?.message_id) {
-                                                throw new Error(sendData?.error || "Pehla WhatsApp question send nahi hua.");
-                                            }
-
-                                            // Step 3: Message log save karein
-                                            const { data: contact } = await supabase
-                                                .from("whatsapp_contacts")
-                                                .select("id")
-                                                .eq("phone_number", phone)
-                                                .maybeSingle();
-
-                                            const { error: logError } = await supabase
-                                                .from("whatsapp_message_logs")
-                                                .insert({
-                                                    contact_id: contact?.id ?? null,
-                                                    direction: "outbound",
-                                                    message_id: sendData.message_id,
-                                                    message_type: loggedMessageType,
-                                                    message_text: loggedMessage,
-                                                    status: sendData.initial_status ?? "accepted",
-                                                    event_at: new Date().toISOString(),
-                                                });
-
-                                            if (logError) {
-                                                console.error("Bot message log save failed:", logError.message);
-                                            }
-
-                                            // Step 4: Session create karein
-                                            const { error: insertError } = await supabase
-                                                .from("whatsapp_bot_sessions")
-                                                .insert({
-                                                    bot_id: selectedBotId,
-                                                    phone_number: phone,
-                                                    current_node_id: firstNode.id,
-                                                    status: "active",
-                                                });
-
-                                            if (insertError) throw insertError;
-
-                                            setNotice(
-                                                `Bot "${bot.name}" ka pehla question ${phone} ko bhej diya gaya.`
-                                            );
-                                            await loadInbox(false);
-                                        } catch (err) {
-                                            setError(
-                                                err instanceof Error
-                                                    ? err.message
-                                                    : "Bot start nahi ho saka."
-                                            );
-                                        } finally {
-                                            setBotLoading(false);
-                                        }
-                                    }}
-                                    className="rounded-lg bg-[#008069] px-4 py-2 text-sm font-medium text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
-                                >
-                                    {botLoading ? "Starting..." : "Start Bot"}
-                                </button>
-                                {selectedBotActive && (
                                     <button
                                         type="button"
-                                        disabled={endingBot}
+                                        disabled={
+                                            !selectedBotId ||
+                                            !selectedPhone ||
+                                            botLoading ||
+                                            selectedBotActive
+                                        }
                                         onClick={async () => {
-                                            if (!selectedPhone || endingBot) return;
+                                            const phone = normalizePhone(selectedPhone);
 
-                                            setEndingBot(true);
+                                            if (!selectedBotId || !phone || botLoading) return;
+
+                                            setBotLoading(true);
                                             setError("");
                                             setNotice("");
 
                                             try {
-                                                const phone = normalizePhone(selectedPhone);
+                                                const bot = botTemplates.find(
+                                                    (item) => item.id === selectedBotId
+                                                );
 
-                                                const { error: endError } = await supabase
-                                                    .from("whatsapp_bot_sessions")
-                                                    .update({ status: "paused" })
+                                                if (!bot) {
+                                                    throw new Error("Selected Bot nahi mila.");
+                                                }
+
+                                                const { data: existingSession, error: sessionError } =
+                                                    await supabase
+                                                        .from("whatsapp_bot_sessions")
+                                                        .select("id")
+                                                        .eq("phone_number", phone)
+                                                        .eq("status", "active")
+                                                        .maybeSingle();
+
+                                                if (sessionError) throw sessionError;
+
+                                                if (existingSession) {
+                                                    throw new Error(
+                                                        "Is customer ke liye ek active Bot Session pehle se chal raha hai."
+                                                    );
+                                                }
+
+                                                const { data: botData, error: botError } = await supabase
+                                                    .from("whatsapp_bot_templates")
+                                                    .select("flow")
+                                                    .eq("id", selectedBotId)
+                                                    .eq("status", "active")
+                                                    .single();
+
+                                                if (botError) throw botError;
+
+                                                const nodes = Array.isArray(botData.flow?.nodes)
+                                                    ? botData.flow.nodes
+                                                    : [];
+
+                                                if (nodes.length === 0) {
+                                                    throw new Error("Is Bot mein koi Question nahi hai.");
+                                                }
+
+                                                // Step 1: Pehla Question prepare karein
+                                                const firstNode = nodes[0];
+
+                                                if (!firstNode.id || !firstNode.question?.trim()) {
+                                                    throw new Error("First question ka message khaali hai.");
+                                                }
+
+                                                const options = Array.isArray(firstNode.options)
+                                                    ? firstNode.options
+                                                    : [];
+
+                                                let requestBody: Record<string, unknown>;
+                                                let loggedMessage = firstNode.question;
+                                                let loggedMessageType = "text";
+
+                                                if (firstNode.type === "text") {
+                                                    requestBody = {
+                                                        to: phone,
+                                                        type: "text",
+                                                        message: firstNode.question,
+                                                    };
+                                                } else if (firstNode.type === "buttons") {
+                                                    if (options.length < 1 || options.length > 3) {
+                                                        throw new Error("Reply Buttons ke liye 1 se 3 options zaroori hain.");
+                                                    }
+
+                                                    requestBody = {
+                                                        to: phone,
+                                                        type: "buttons",
+                                                        message: firstNode.question,
+                                                        buttons: options.map((option: { id: string; title: string }) => ({
+                                                            id: option.id,
+                                                            title: option.title,
+                                                        })),
+                                                    };
+
+                                                    loggedMessageType = "interactive";
+                                                    loggedMessage += "\n" + options
+                                                        .map((option: { title: string }) => `• ${option.title}`)
+                                                        .join("\n");
+                                                } else if (firstNode.type === "list") {
+                                                    if (options.length < 1 || options.length > 10) {
+                                                        throw new Error("List ke liye 1 se 10 options zaroori hain.");
+                                                    }
+
+                                                    requestBody = {
+                                                        to: phone,
+                                                        type: "list",
+                                                        message: firstNode.question,
+                                                        button_text: "Options",
+                                                        sections: [
+                                                            {
+                                                                title: "Options",
+                                                                rows: options.map(
+                                                                    (option: { id: string; title: string }) => ({
+                                                                        id: option.id,
+                                                                        title: option.title,
+                                                                    })
+                                                                ),
+                                                            },
+                                                        ],
+                                                    };
+
+                                                    loggedMessageType = "interactive";
+                                                    loggedMessage += "\n" + options
+                                                        .map((option: { title: string }) => `• ${option.title}`)
+                                                        .join("\n");
+                                                } else if (firstNode.type === "url_button") {
+                                                    const buttonText = String(
+                                                        firstNode.urlButtonText ?? ""
+                                                    ).trim();
+
+                                                    const buttonUrl = String(
+                                                        firstNode.urlButtonUrl ?? ""
+                                                    ).trim();
+
+                                                    if (!buttonText) {
+                                                        throw new Error(
+                                                            "URL Button ka naam khaali hai."
+                                                        );
+                                                    }
+
+                                                    if (buttonText.length > 20) {
+                                                        throw new Error(
+                                                            "URL Button ka naam maximum 20 characters ka hona chahiye."
+                                                        );
+                                                    }
+
+                                                    let parsedUrl: URL;
+
+                                                    try {
+                                                        parsedUrl = new URL(buttonUrl);
+                                                    } catch {
+                                                        throw new Error(
+                                                            "URL Button ka URL sahi nahi hai."
+                                                        );
+                                                    }
+
+                                                    if (
+                                                        parsedUrl.protocol !== "https:" ||
+                                                        !parsedUrl.hostname.includes(".")
+                                                    ) {
+                                                        throw new Error(
+                                                            "URL Button ke liye valid HTTPS URL chahiye."
+                                                        );
+                                                    }
+
+                                                    loggedMessage =
+                                                        `${firstNode.question}\n\n${buttonText}: ${parsedUrl.href}`;
+
+                                                    requestBody = {
+                                                        to: phone,
+                                                        type: "text",
+                                                        message: loggedMessage,
+                                                    };
+
+                                                    loggedMessageType = "text";
+                                                } else {
+                                                    throw new Error(
+                                                        "Question type Text, Buttons, List ya URL Button hona chahiye."
+                                                    );
+                                                }
+
+                                                // Step 2: WhatsApp par pehla question bhejein
+                                                const { data: sendData, error: sendError } =
+                                                    await supabase.functions.invoke("whatsapp-send", {
+                                                        body: requestBody,
+                                                    });
+
+                                                if (sendError) throw sendError;
+
+                                                if (!sendData?.success || !sendData?.message_id) {
+                                                    throw new Error(sendData?.error || "Pehla WhatsApp question send nahi hua.");
+                                                }
+
+                                                // Step 3: Message log save karein
+                                                const { data: contact } = await supabase
+                                                    .from("whatsapp_contacts")
+                                                    .select("id")
                                                     .eq("phone_number", phone)
-                                                    .eq("status", "active");
+                                                    .maybeSingle();
 
-                                                if (endError) throw endError;
+                                                const { error: logError } = await supabase
+                                                    .from("whatsapp_message_logs")
+                                                    .insert({
+                                                        contact_id: contact?.id ?? null,
+                                                        direction: "outbound",
+                                                        message_id: sendData.message_id,
+                                                        message_type: loggedMessageType,
+                                                        message_text: loggedMessage,
+                                                        status: sendData.initial_status ?? "accepted",
+                                                        event_at: new Date().toISOString(),
+                                                    });
 
+                                                if (logError) {
+                                                    console.error("Bot message log save failed:", logError.message);
+                                                }
+
+                                                // Step 4: Session create karein
+                                                const { error: insertError } = await supabase
+                                                    .from("whatsapp_bot_sessions")
+                                                    .insert({
+                                                        bot_id: selectedBotId,
+                                                        phone_number: phone,
+                                                        current_node_id: firstNode.id,
+                                                        status: "active",
+                                                    });
+
+                                                if (insertError) throw insertError;
+
+                                                setNotice(
+                                                    `Bot "${bot.name}" ka pehla question ${phone} ko bhej diya gaya.`
+                                                );
                                                 await loadInbox(false);
-                                                setNotice("Bot Session successfully ended.");
                                             } catch (err) {
                                                 setError(
                                                     err instanceof Error
                                                         ? err.message
-                                                        : "Bot Session end nahi hua."
+                                                        : "Bot start nahi ho saka."
                                                 );
                                             } finally {
-                                                setEndingBot(false);
+                                                setBotLoading(false);
                                             }
                                         }}
-                                        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                                        className="rounded-lg bg-[#008069] px-4 py-2 text-sm font-medium text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
                                     >
-                                        {endingBot ? "Ending..." : "End Bot"}
+                                        {botLoading ? "Starting..." : "Start Bot"}
                                     </button>
-                                )}
-                            </div>
+                                    {selectedBotActive && (
+                                        <button
+                                            type="button"
+                                            disabled={endingBot}
+                                            onClick={async () => {
+                                                if (!selectedPhone || endingBot) return;
+
+                                                setEndingBot(true);
+                                                setError("");
+                                                setNotice("");
+
+                                                try {
+                                                    const phone = normalizePhone(selectedPhone);
+
+                                                    const { error: endError } = await supabase
+                                                        .from("whatsapp_bot_sessions")
+                                                        .update({ status: "paused" })
+                                                        .eq("phone_number", phone)
+                                                        .eq("status", "active");
+
+                                                    if (endError) throw endError;
+
+                                                    await loadInbox(false);
+                                                    setNotice("Bot Session successfully ended.");
+                                                } catch (err) {
+                                                    setError(
+                                                        err instanceof Error
+                                                            ? err.message
+                                                            : "Bot Session end nahi hua."
+                                                    );
+                                                } finally {
+                                                    setEndingBot(false);
+                                                }
+                                            }}
+                                            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                                        >
+                                            {endingBot ? "Ending..." : "End Bot"}
+                                        </button>
+                                    )}
+                                </div>
+                            </header>
+
 
                             {/* Messages */}
 
@@ -2105,21 +2106,7 @@ export default function WhatsAppInboxPage() {
                                 className="shrink-0 border-t border-gray-200 bg-transparent px-2 py-2 sm:px-4 sm:py-3"
                             >
                                 <div className="bg-white"></div>
-                                {!isCustomerWindowOpen && (
-                                    <div className="mb-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                                        <AlertCircle size={18} className="mt-0.5 shrink-0" />
 
-                                        <div>
-                                            <p className="font-semibold">
-                                                24-hour WhatsApp Window Closed
-                                            </p>
-
-                                            <p className="mt-1 text-xs leading-5">
-                                                Msg Window Closed
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
                                 <div className="flex items-end gap-2 sm:gap-3">
                                     <select
                                         value={messageMode}
@@ -2145,7 +2132,7 @@ export default function WhatsAppInboxPage() {
                                         <option value="template">WhatsApp Template</option>
                                     </select>
                                     {messageMode !== "template" ? (
-                                        <div className="flex h-11 min-h-11 min-w-0 flex-1 items-center rounded-xl bg-white px-3 py-1.5 shadow-sm">
+                                        <div className="flex min-h-11 min-w-0 flex-1 items-end rounded-xl bg-white px-3 py-1.5 shadow-sm">
                                             <textarea
                                                 value={draft}
                                                 onChange={(event) => setDraft(event.target.value)}
@@ -2162,7 +2149,7 @@ export default function WhatsAppInboxPage() {
                                                 maxLength={4096}
                                                 rows={1}
                                                 placeholder="Type a message"
-                                                className="h-8 max-h-8 min-h-8 flex-1 resize-none self-center overflow-y-auto bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-gray-500"
+                                                className="min-h-8 max-h-32 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-gray-500 [field-sizing:content]"
                                             />
                                         </div>
                                     ) : (
