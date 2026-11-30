@@ -926,16 +926,15 @@ export default function WhatsAppBotsPage() {
                     <>
 
 
-                        <section className={`${card} overflow-hidden`}>
 
-
+                        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                             {loading ? (
-                                <div className="flex items-center justify-center gap-2 p-12 text-sm text-slate-500">
+                                <div className={`${card} col-span-full flex items-center justify-center gap-2 p-12 text-sm text-slate-500`}>
                                     <LoaderCircle className="animate-spin" size={20} />
                                     Loading bots...
                                 </div>
                             ) : filteredBots.length === 0 ? (
-                                <div className="p-12 text-center">
+                                <div className={`${card} col-span-full p-12 text-center`}>
                                     <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
                                         <Workflow size={28} />
                                     </div>
@@ -950,117 +949,150 @@ export default function WhatsAppBotsPage() {
                                     </button>
                                 </div>
                             ) : (
+                                filteredBots.map((bot) => {
+                                    const isApprovedBot = Boolean(bot.source_template_id);
+                                    const firstNode = bot.flow?.nodes?.[0];
+                                    return (
+                                        <div
+                                            key={bot.id}
+                                            onClick={() => editBot(bot)}
+                                            className={`${card} flex min-h-[210px] cursor-pointer flex-col p-4 transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-md`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-3">
+                                                    <div
+                                                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${isApprovedBot
+                                                            ? "bg-violet-100 text-violet-700"
+                                                            : "bg-emerald-100 text-emerald-700"
+                                                            }`}
+                                                        title={isApprovedBot ? "Approved Template Bot" : "Normal Bot"}
+                                                    >
+                                                        <Bot size={22} />
+                                                    </div>
 
-                                <div className="overflow-x-auto">
-                                    <div className="min-w-[950px] divide-y divide-slate-100">
-                                        {filteredBots.map((bot) => {
-                                            const isApprovedBot = Boolean(bot.source_template_id);
-
-                                            return (
-                                                <div
-                                                    key={bot.id}
-                                                    className="grid grid-cols-[minmax(150px,1.2fr)_minmax(180px,1.5fr)_minmax(180px,1.2fr)_auto] items-center gap-3 px-4 py-3 transition hover:bg-emerald-50/70 cursor-pointer"
-                                                    onClick={() => editBot(bot)}
-                                                >
-                                                    {/* Bot Name */}
-                                                    <div className="flex min-w-0 items-center gap-2">
-                                                        <div
-                                                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${isApprovedBot
-                                                                ? "bg-violet-100 text-violet-700"
-                                                                : "bg-emerald-100 text-emerald-700"
-                                                                }`}
-                                                            title={
-                                                                isApprovedBot
-                                                                    ? "Approved Template Bot"
-                                                                    : "Normal Bot"
-                                                            }
-                                                        >
-                                                            <Bot size={20} />
-                                                        </div>
-
-                                                        <h3
-                                                            className="truncate text-sm font-semibold text-slate-900"
-                                                            title={bot.name}
-                                                        >
+                                                    <div className="min-w-0">
+                                                        <h3 className="truncate text-sm font-bold text-slate-900" title={bot.name}>
                                                             {bot.name}
                                                         </h3>
-                                                    </div>
-
-                                                    {/* Description */}
-                                                    <p
-                                                        className="truncate text-xs text-slate-500"
-                                                        title={bot.description || "No description"}
-                                                    >
-                                                        {bot.description || "No description"}
-                                                    </p>
-
-                                                    {/* Trigger Keyword */}
-                                                    <div className="min-w-0">
-
-                                                        {bot.trigger_keyword?.trim() ? (
-                                                            <span
-                                                                className="inline-flex max-w-full truncate rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"
-                                                                title={bot.trigger_keyword}
-                                                            >
-                                                                <Zap size={13} className="mr-1 shrink-0" />
-                                                                {bot.trigger_keyword}
-                                                            </span>
-                                                        ) : (
-                                                            <span className="text-xs text-slate-400">—</span>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Actions */}
-                                                    {/* Actions */}
-                                                    <div className="flex items-center justify-end gap-1.5">
-                                                        <button
-                                                            type="button"
-                                                            className={secondary}
-                                                            title="Duplicate"
-                                                            onClick={(event) => {
-                                                                event.stopPropagation();
-                                                                void duplicateBot(bot);
-                                                            }}
-                                                        >
-                                                            <Copy size={15} />
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            className={secondary}
-                                                            title={bot.status === "active" ? "Pause" : "Activate"}
-                                                            onClick={(event) => {
-                                                                event.stopPropagation();
-                                                                void changeStatus(bot);
-                                                            }}
-                                                        >
-                                                            {bot.status === "active" ? (
-                                                                <CirclePause size={15} />
-                                                            ) : (
-                                                                <Check size={15} />
-                                                            )}
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            className="inline-flex items-center justify-center rounded-xl border border-red-100 p-2.5 text-red-600 hover:bg-red-50"
-                                                            title="Delete"
-                                                            onClick={(event) => {
-                                                                event.stopPropagation();
-                                                                void deleteBot(bot);
-                                                            }}
-                                                        >
-                                                            <Trash2 size={15} />
-                                                        </button>
+                                                        <div className="mt-1">
+                                                            <StatusBadge status={bot.status} />
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
 
+                                                {isApprovedBot && (
+                                                    <span className="shrink-0 rounded-full bg-violet-50 px-2 py-1 text-[10px] font-semibold text-violet-700">
+                                                        Template
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <p
+                                                className="mt-2 line-clamp-3 text-xs leading-5 text-slate-500"
+                                                title={bot.description || "No description"}
+                                            >
+                                                {bot.description || "No description"}
+                                            </p>
+                                            <div className="mt-3 min-h-7">
+                                                {bot.trigger_keyword?.trim() ? (
+                                                    <span
+                                                        className="inline-flex max-w-full items-center truncate rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700"
+                                                        title={bot.trigger_keyword}
+                                                    >
+                                                        <Zap size={13} className="mr-1 shrink-0" />
+                                                        {bot.trigger_keyword}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-xs text-slate-400">
+                                                        No trigger keyword
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+
+
+                                                {firstNode ? (
+                                                    <>
+                                                        <p className="line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-slate-700">
+                                                            {firstNode.question || "Question not added"}
+                                                        </p>
+
+                                                        {(firstNode.type === "buttons" || firstNode.type === "list") &&
+                                                            firstNode.options?.length > 0 && (
+                                                                <div className="mt-3 flex flex-wrap gap-1.5">
+                                                                    {firstNode.options.map((option) => (
+                                                                        <span
+                                                                            key={option.id}
+                                                                            className="inline-flex items-center rounded-lg border border-emerald-200 bg-white px-2 py-1 text-[10px] font-medium text-emerald-700"
+                                                                        >
+                                                                            ↩ {option.title}
+                                                                        </span>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+
+                                                        {firstNode.type === "url_button" &&
+                                                            firstNode.urlButtonText && (
+                                                                <div className="mt-3">
+                                                                    <span className="inline-flex rounded-lg border border-blue-200 bg-white px-2 py-1 text-[10px] font-medium text-blue-700">
+                                                                        ↗ {firstNode.urlButtonText}
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                    </>
+                                                ) : (
+                                                    <p className="text-xs text-slate-400">No question added</p>
+                                                )}
+                                            </div>
+                                          
+
+                                            <div className="mt-auto flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                                                <button
+                                                    type="button"
+                                                    className={secondary}
+                                                    title="Duplicate"
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        void duplicateBot(bot);
+                                                    }}
+                                                >
+                                                    <Copy size={15} />
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    className={secondary}
+                                                    title={bot.status === "active" ? "Pause" : "Activate"}
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        void changeStatus(bot);
+                                                    }}
+                                                >
+                                                    {bot.status === "active" ? (
+                                                        <CirclePause size={15} />
+                                                    ) : (
+                                                        <Check size={15} />
+                                                    )}
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    className="inline-flex items-center justify-center rounded-xl border border-red-100 p-2.5 text-red-600 hover:bg-red-50"
+                                                    title="Delete"
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        void deleteBot(bot);
+                                                    }}
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })
                             )}
                         </section>
+
 
 
                     </>
