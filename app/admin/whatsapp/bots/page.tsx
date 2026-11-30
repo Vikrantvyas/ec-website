@@ -1044,7 +1044,7 @@ export default function WhatsAppBotsPage() {
                                                     <p className="text-xs text-slate-400">No question added</p>
                                                 )}
                                             </div>
-                                          
+
 
                                             <div className="mt-auto flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
                                                 <button
@@ -1715,16 +1715,66 @@ export default function WhatsAppBotsPage() {
                                                                 (node.type === "buttons" || node.type === "list") &&
                                                                 node.options.length > 0 && (
                                                                     <div className="flex flex-wrap gap-2">
-                                                                        {node.options.map((option) => (
-                                                                            <span
-                                                                                key={option.id}
-                                                                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-emerald-700"
-                                                                            >
-                                                                                <span>↩</span>
-                                                                                {option.title}
 
-                                                                            </span>
-                                                                        ))}
+
+                                                                        
+{node.options.map((option) => {
+    const linkedQuestion = flow.nodes.find(
+        (question) => question.id === option.nextNodeId
+    );
+
+    const isEnd = option.nextNodeId === "__END__";
+    const isLinked = Boolean(linkedQuestion) || isEnd;
+
+    const linkedQuestionIndex = linkedQuestion
+        ? flow.nodes.findIndex(
+            (question) => question.id === linkedQuestion.id
+        )
+        : -1;
+
+    const linkedQuestionName = linkedQuestion
+        ? linkedQuestion.questionName?.trim() ||
+          `Question ${linkedQuestionIndex + 1}`
+        : "";
+
+    return (
+        <button
+            key={option.id}
+            type="button"
+            title={
+                linkedQuestion
+                    ? `Linked to: Question ${linkedQuestionIndex + 1} - ${linkedQuestionName}`
+                    : isEnd
+                        ? "Linked to: End / No Next Question"
+                        : ""
+            }
+            onClick={(event) => {
+                if (!linkedQuestion) return;
+
+                event.stopPropagation();
+
+                setExpandedNodeId(linkedQuestion.id);
+
+                document
+                    .getElementById(`bot-question-${linkedQuestion.id}`)
+                    ?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "center",
+                    });
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                isLinked
+                    ? "cursor-pointer border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "border-slate-200 bg-white text-emerald-700"
+            }`}
+        >
+            <span>↩</span>
+            {option.title}
+        </button>
+    );
+})}
+
+
                                                                     </div>
                                                                 )}
 
@@ -1737,58 +1787,7 @@ export default function WhatsAppBotsPage() {
                                                                         </span>
                                                                     </div>
                                                                 )}
-                                                            {(() => {
-                                                                const childQuestions = node.options
-                                                                    .map((option) => {
-                                                                        const childIndex = flow.nodes.findIndex(
-                                                                            (child) => child.id === option.nextNodeId
-                                                                        );
-
-                                                                        if (childIndex === -1) return null;
-
-                                                                        const child = flow.nodes[childIndex];
-
-                                                                        return {
-                                                                            id: child.id,
-                                                                            number: childIndex + 1,
-                                                                            name: child.questionName?.trim() || "",
-                                                                        };
-                                                                    })
-                                                                    .filter((child): child is NonNullable<typeof child> => child !== null)
-                                                                    .filter((child, index, array) =>
-                                                                        array.findIndex((item) => item.id === child.id) === index
-                                                                    );
-
-                                                                if (expandedNodeId === node.id || childQuestions.length === 0) return null;
-
-                                                                return (
-                                                                    <div className="flex flex-wrap items-center gap-1">
-                                                                        <ArrowDown size={16} className="text-emerald-700" />
-                                                                        {childQuestions.map((question, index) => (
-                                                                            <span key={question.id} className="inline-flex items-center gap-1">
-                                                                                {index > 0 && <span className="text-slate-400">,</span>}
-                                                                                <button
-                                                                                    type="button"
-                                                                                    title={`Go to Question ${question.number}`}
-                                                                                    className="inline-flex items-center rounded border border-emerald-300 bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-200"
-                                                                                    onClick={(event) => {
-                                                                                        event.stopPropagation();
-                                                                                        setExpandedNodeId(question.id);
-                                                                                        document
-                                                                                            .getElementById(`bot-question-${question.id}`)
-                                                                                            ?.scrollIntoView({
-                                                                                                behavior: "smooth",
-                                                                                                block: "center",
-                                                                                            });
-                                                                                    }}
-                                                                                >
-                                                                                    {question.number} - {question.name || `Question ${question.number}`}
-                                                                                </button>
-                                                                            </span>
-                                                                        ))}
-                                                                    </div>
-                                                                );
-                                                            })()}
+                                                            
 
                                                         </div>
                                                     </div>
