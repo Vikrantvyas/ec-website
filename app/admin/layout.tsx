@@ -161,70 +161,62 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
 
       <div className="flex-1 flex flex-col min-w-0">
 
-        {/* DESKTOP HEADER */}
+                {pathname !== "/admin/whatsapp/inbox" && (
+          <>
+            {/* DESKTOP HEADER */}
+            <div className="hidden md:flex items-center justify-between px-6 h-12 bg-[#0a1f44] text-white">
+              <div className="flex items-center text-sm font-semibold gap-2">
+                <span>{roleName}</span>
 
-        <div className="hidden md:flex items-center justify-between px-6 h-12 bg-[#0a1f44] text-white">
+                {pathname !== "/admin" && (
+                  <>
+                    <ChevronRight size={14} />
+                    <span>{currentPathName}</span>
+                  </>
+                )}
+              </div>
 
-          <div className="flex items-center text-sm font-semibold gap-2">
+              <div className="flex items-center gap-6 text-sm">
+                <Link
+                  href="/"
+                  className="flex items-center gap-2 hover:text-gray-300 transition"
+                >
+                  <Globe size={16} />
+                  View Website
+                </Link>
 
-            <span>{roleName}</span>
+                <button
+                  onClick={handleLogout}
+                  className="hover:text-red-300 transition"
+                >
+                  Logout
+                </button>
+              </div>
+            </div>
 
-            {pathname !== "/admin" && (
-              <>
-                <ChevronRight size={14} />
-                <span>{currentPathName}</span>
-              </>
-            )}
+            {/* MOBILE TOP BAR */}
+            <div className="md:hidden flex items-center justify-between px-4 h-14 bg-[#0a1f44] text-white">
+              <button onClick={() => setMobileOpen(true)}>
+                <Menu size={22} />
+              </button>
 
-          </div>
+              <div className="flex items-center text-sm font-semibold gap-2">
+                <span>{roleName}</span>
 
-          <div className="flex items-center gap-6 text-sm">
+                {pathname !== "/admin" && (
+                  <>
+                    <ChevronRight size={14} />
+                    <span>{currentPathName}</span>
+                  </>
+                )}
+              </div>
 
-            <Link
-              href="/"
-              className="flex items-center gap-2 hover:text-gray-300 transition"
-            >
-              <Globe size={16} />
-              View Website
-            </Link>
+              <div />
+            </div>
+          </>
+        )}
 
-            <button
-              onClick={handleLogout}
-              className="hover:text-red-300 transition"
-            >
-              Logout
-            </button>
-
-          </div>
-
-        </div>
-
-        {/* MOBILE TOP BAR */}
-
-        <div className="md:hidden flex items-center justify-between px-4 h-14 bg-[#0a1f44] text-white">
-
-          <button onClick={() => setMobileOpen(true)}>
-            <Menu size={22} />
-          </button>
-
-          <div className="flex items-center text-sm font-semibold gap-2">
-
-            <span>{roleName}</span>
-
-            {pathname !== "/admin" && (
-              <>
-                <ChevronRight size={14} />
-                <span>{currentPathName}</span>
-              </>
-            )}
-
-          </div>
-
-          <div />
-
-        </div>
-
-               <main className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-auto">
           <div
             className={
               pathname === "/admin/whatsapp/inbox"
