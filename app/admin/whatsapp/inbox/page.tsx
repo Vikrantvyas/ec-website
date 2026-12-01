@@ -224,7 +224,7 @@ export default function WhatsAppInboxPage() {
     const [logs, setLogs] = useState<MessageLog[]>([]);
 
     const [selectedPhone, setSelectedPhone] = useState("");
-
+    const [bulkSelectedPhones, setBulkSelectedPhones] = useState<string[]>([]);
     const [draft, setDraft] = useState("");
 
     const [messageMode, setMessageMode] = useState<"text" | "buttons" | "list" | "template">("text");
@@ -309,22 +309,22 @@ export default function WhatsAppInboxPage() {
             window.removeEventListener("keydown", unlockAudio);
         };
     }, []);
-useEffect(() => {
-    if (!botGridOpen) return;
+    useEffect(() => {
+        if (!botGridOpen) return;
 
-    const handleEscape = (event: KeyboardEvent) => {
-        if (event.key === "Escape") {
-            event.preventDefault();
-            setBotGridOpen(false);
-        }
-    };
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                setBotGridOpen(false);
+            }
+        };
 
-    window.addEventListener("keydown", handleEscape);
+        window.addEventListener("keydown", handleEscape);
 
-    return () => {
-        window.removeEventListener("keydown", handleEscape);
-    };
-}, [botGridOpen]);
+        return () => {
+            window.removeEventListener("keydown", handleEscape);
+        };
+    }, [botGridOpen]);
     function playNotificationSound() {
         const audio = audioContextRef.current;
         if (!audio) return;
@@ -361,10 +361,6 @@ useEffect(() => {
             }
         })();
     }
-
-
-
-
 
     async function enableInboxNotifications(sendTestNotification = true) {
         try {
@@ -1229,8 +1225,321 @@ useEffect(() => {
             container.scrollTop = container.scrollHeight;
         }
     }, [chatMessages, selectedPhone]);
+    async function sendBulkReply() {
+        const phones = [
+            ...new Set(bulkSelectedPhones.map(normalizePhone).filter(Boolean)),
+        ];
 
+        if (phones.length === 0 || sending) return;
+
+        const message = draft.trim();
+
+        if (messageMode === "template") {
+            if (!selectedTemplate) {
+                setError("Pehle ek approved WhatsApp template select karein.");
+                return;
+            }
+
+            if (
+                templateParameters.length !== templateVariableCount ||
+                templateParameters.some((value) => !value.trim())
+            ) {
+                setError("Template ke sabhi required variables bharein.");
+                return;
+            }
+        } else if (!message) {
+            setError("Message likhein.");
+            return;
+        }
+
+        if (messageMode === "text" && message.length > 4096) {
+            setError("Message 4096 characters se chhota hona chahiye.");
+            return;
+        }
+
+        if (messageMode !== "text" && messageMode !== "template" && message.length > 1024) {
+            setError("Buttons/List message 1024 characters se chhota hona chahiye.");
+            return;
+        }
+
+        const titles = [button1, button2, button3]
+            .map((title) => title.trim())
+            .filter(Boolean);
+
+        if (messageMode === "buttons") {
+            if (titles.length === 0) {
+                setError("Kam se kam ek button title likhein.");
+                return;
+            }
+
+            if (titles.some((title) => title.length > 60)) {
+                setError("Button title maximum 20 characters ka hona chahiye.");
+                return;
+            }
+
+            if (new Set(titles).size !== titles.length) {
+                setError("Har button ka title alag rakhein.");
+                return;
+            }
+        }
+
+        const rows = listRows
+            .map((row, index) => ({
+                id: `option_${index + 1}`,
+                title: row.title.trim(),
+                description: row.description.trim(),
+            }))
+            .filter((row) => row.title);
+
+        if (messageMode === "list") {
+            if (!listButtonText.trim()) {
+                setError("List button ka text likhein.");
+                return;
+            }
+
+            if (rows.length === 0 || rows.length > 10) {
+                setError("List mein 1 se 10 options hone chahiye.");
+                return;
+            }
+
+            if (rows.some((row) => row.title.length > 24 || row.description.length > 72)) {
+                setError("Option title maximum 24 aur description maximum 72 characters ka hona chahiye.");
+                return;
+            }
+
+            if (new Set(rows.map((row) => row.title)).size !== rows.length) {
+                setError("Har list option ka title alag rakhein.");
+                return;
+            }
+        }
+
+        let loggedMessage =
+            messageMode === "template"
+                ? `${selectedTemplate?.template_name ?? "WhatsApp Template"}\n${selectedTemplateBody.replace(
+                    /\{\{(\d+)\}\}/g,
+                    (_, number) => templateParameters[Number(number) - 1] ?? `{{${number}}}`
+                )}`
+                : messageMode === "buttons"
+                    ? `${message}\n${titles.map((title) => `• ${title}`).join("\n")}`
+                    : messageMode === "list"
+                        ? `${message}\n${rows.map((row) => `• ${row.title}${row.description ? ` — ${row.description}` : ""}`).join("\n")}`
+                        : message;
+
+        setSending(true);
+        setError("");
+        setNotice("");
+
+        let sent = 0;
+        let skipped = 0;
+        let failed = 0;
+        let logFailures = 0;
+
+        try {
+            for (let index = 0; index < phones.length; index++) {
+                const phone = phones[index];
+
+                setNotice(`Sending ${index + 1} / ${phones.length} | Sent: ${sent} | Skipped: ${skipped} | Failed: ${failed}`);
+
+                try {
+                    const contact = contacts.find(
+                        (item) => normalizePhone(item.phone_number) === phone
+                    );
+
+                    const consent = String(contact?.consent_status ?? "").toLowerCase();
+
+                    if (
+                        ["opted_out", "optout", "unsubscribed", "stopped", "blocked"].includes(consent)
+                    ) {
+                        skipped++;
+                        continue;
+                    }
+
+                    const phoneVariants = [...new Set([phone, `+${phone}`])];
+
+                    const { data: optedOutLeads, error: optOutError } = await supabase
+                        .from("meta_leads")
+                        .select("id")
+                        .in("whatsapp_number", phoneVariants)
+                        .eq("whatsapp_opted_out", true)
+                        .limit(1);
+
+                    if (optOutError || optedOutLeads?.length) {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (messageMode !== "template") {
+                        const latestInbound = inbound
+                            .filter(
+                                (item) => normalizePhone(item.phone_number) === phone
+                            )
+                            .reduce<number | null>((latest, item) => {
+                                const timestamp = new Date(item.received_at).getTime();
+
+                                if (!Number.isFinite(timestamp)) return latest;
+
+                                return latest === null || timestamp > latest
+                                    ? timestamp
+                                    : latest;
+                            }, null);
+
+                        const now = Date.now();
+
+                        if (
+                            latestInbound === null ||
+                            now < latestInbound ||
+                            now - latestInbound >= 24 * 60 * 60 * 1000
+                        ) {
+                            skipped++;
+                            continue;
+                        }
+                    }
+
+                    let contactId = contact?.id ?? null;
+
+                    if (!contactId) {
+                        const { data: newContact, error: contactError } = await supabase
+                            .from("whatsapp_contacts")
+                            .upsert(
+                                { phone_number: phone, name: phone },
+                                { onConflict: "phone_number" }
+                            )
+                            .select("id")
+                            .single();
+
+                        if (contactError) throw contactError;
+
+                        contactId = newContact?.id ?? null;
+                    }
+
+                    if (!contactId) {
+                        throw new Error("Contact ID nahi mila.");
+                    }
+
+                    let requestBody: Record<string, unknown> = {
+                        to: phone,
+                        message,
+                    };
+
+                    if (messageMode === "template" && selectedTemplate) {
+                        requestBody = {
+                            to: phone,
+                            type: "template",
+                            template_name: selectedTemplate.template_name,
+                            language_code: selectedTemplate.language_code,
+                            template_parameters: templateParameters,
+                        };
+                    }
+
+                    if (messageMode === "buttons") {
+                        requestBody = {
+                            ...requestBody,
+                            type: "buttons",
+                            buttons: titles.map((title, buttonIndex) => ({
+                                id: `reply_${buttonIndex + 1}`,
+                                title,
+                            })),
+                        };
+                    }
+
+                    if (messageMode === "list") {
+                        requestBody = {
+                            ...requestBody,
+                            type: "list",
+                            button_text: listButtonText.trim(),
+                            sections: [{ title: "Options", rows }],
+                        };
+                    }
+
+                    const { data, error: sendError } =
+                        await supabase.functions.invoke("whatsapp-send", {
+                            body: requestBody,
+                        });
+
+                    if (sendError) throw sendError;
+
+                    if (!data?.success || !data?.message_id) {
+                        throw new Error(data?.error || "Message send failed.");
+                    }
+
+                    const { error: logError } = await supabase
+                        .from("whatsapp_message_logs")
+                        .insert({
+                            contact_id: contactId,
+                            direction: "outbound",
+                            message_id: data.message_id,
+                            message_type:
+                                messageMode === "template"
+                                    ? "template"
+                                    : messageMode === "text"
+                                        ? "text"
+                                        : "interactive",
+                            message_text: loggedMessage,
+                            status: data.initial_status ?? "accepted",
+                            event_at: new Date().toISOString(),
+                        });
+
+                    if (logError) {
+                        logFailures++;
+                        console.error("Bulk message log save failed:", logError.message);
+                    }
+
+                    sent++;
+                } catch (recipientError) {
+                    failed++;
+                    console.error(
+                        `Bulk send failed for ${phone}:`,
+                        recipientError
+                    );
+                }
+            }
+
+            setNotice(
+                `Bulk sending completed. Sent: ${sent}, Skipped: ${skipped}, Failed: ${failed}` +
+                (logFailures ? `, Log errors: ${logFailures}` : "")
+            );
+
+            if (sent > 0) {
+                setDraft("");
+
+                if (messageMode === "buttons") {
+                    setButton1("");
+                    setButton2("");
+                    setButton3("");
+                }
+
+                if (messageMode === "list") {
+                    setListButtonText("Choose an option");
+                    setListRows([
+                        { title: "", description: "" },
+                        { title: "", description: "" },
+                        { title: "", description: "" },
+                    ]);
+                }
+
+                if (messageMode === "template") {
+                    setSelectedTemplateId("");
+                    setTemplateParameters([]);
+                }
+
+                setMessageMode("text");
+            }
+
+            await loadInbox(false);
+        } catch (err) {
+            setError(
+                err instanceof Error ? err.message : "Bulk sending failed."
+            );
+        } finally {
+            setSending(false);
+        }
+    }
     async function sendReply() {
+        if (bulkSelectedPhones.length > 0) {
+            await sendBulkReply();
+            return;
+        }
+
         const message = draft.trim();
         const phone = normalizePhone(selectedPhone);
 
@@ -1564,6 +1873,7 @@ useEffect(() => {
                             activeBotPhones={activeBotPhones}
                             onOpenConversation={openConversation}
                             onRefreshInbox={loadInbox}
+                            onSelectionChange={setBulkSelectedPhones}
                         />
                     )}
 
@@ -1575,7 +1885,306 @@ useEffect(() => {
                     className={`${mobileChatOpen ? "flex" : "hidden"
                         } min-h-0 min-w-0 flex-1 flex-col sm:flex`}
                 >
-                    {selectedPhone ? (
+
+                    {bulkSelectedPhones.length > 0 ? (
+                        <div className="flex min-h-0 flex-1 flex-col bg-[#f7f9fa]">
+                            {/* Bulk Chat Header */}
+                            <header className="flex shrink-0 items-center border-b border-gray-200 bg-white px-4 py-3">
+                                <div>
+                                    <h2 className="text-base font-semibold text-[#008069]">
+                                        Bulk Chat
+                                    </h2>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        {bulkSelectedPhones.length} contacts selected
+                                    </p>
+                                </div>
+                            </header>
+
+                            {/* Blank Bulk Chat Area */}
+                            <div className="flex flex-1 items-center justify-center px-6 text-center">
+                                <div>
+                                    <MessageCircle
+                                        size={42}
+                                        className="mx-auto mb-3 text-[#008069]"
+                                    />
+                                    <h3 className="text-lg font-medium text-gray-700">
+                                        Ready to send bulk message
+                                    </h3>
+                                    <p className="mt-2 text-sm text-gray-500">
+                                        Message will be sent to {bulkSelectedPhones.length} selected contacts.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Template Settings */}
+                            {messageMode === "template" && (
+                                <div className="shrink-0 space-y-3 border-t border-gray-100 bg-white px-3 py-3 sm:px-4">
+                                    <label className="block space-y-1">
+                                        <span className="text-xs font-semibold text-gray-700">
+                                            Approved WhatsApp Template
+                                        </span>
+
+                                        <select
+                                            value={selectedTemplateId}
+                                            onChange={(event) => {
+                                                const template = approvedTemplates.find(
+                                                    (item) => item.id === event.target.value
+                                                );
+
+                                                setSelectedTemplateId(event.target.value);
+
+                                                const bodyText =
+                                                    template?.components?.find(
+                                                        (component) => component.type?.toUpperCase() === "BODY"
+                                                    )?.text ?? "";
+
+                                                const count = Math.max(
+                                                    0,
+                                                    ...Array.from(
+                                                        bodyText.matchAll(/\{\{(\d+)\}\}/g),
+                                                        (match) => Number(match[1])
+                                                    )
+                                                );
+
+                                                setTemplateParameters(
+                                                    Array.from({ length: count }, () => "")
+                                                );
+                                                setError("");
+                                            }}
+                                            disabled={sending}
+                                            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                        >
+                                            <option value="">Select an approved template...</option>
+                                            {approvedTemplates.map((template) => (
+                                                <option key={template.id} value={template.id}>
+                                                    {template.template_name} ({template.language_code})
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+
+                                    {approvedTemplates.length === 0 && (
+                                        <p className="text-xs text-amber-700">
+                                            Koi Active template nahi mila. Template Manager mein status sync karke check karein.
+                                        </p>
+                                    )}
+
+                                    {selectedTemplate && (
+                                        <div className="space-y-2">
+                                            <p className="whitespace-pre-wrap rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+                                                {selectedTemplateBody || "Template body preview available nahi hai."}
+                                            </p>
+
+                                            {Array.from(
+                                                { length: templateVariableCount },
+                                                (_, index) => (
+                                                    <input
+                                                        key={`${selectedTemplate.id}-${index}`}
+                                                        value={templateParameters[index] ?? ""}
+                                                        onChange={(event) =>
+                                                            setTemplateParameters((current) =>
+                                                                current.map((value, i) =>
+                                                                    i === index ? event.target.value : value
+                                                                )
+                                                            )
+                                                        }
+                                                        maxLength={1024}
+                                                        placeholder={`Variable {{${index + 1}}} (required)`}
+                                                        disabled={sending}
+                                                        className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                    />
+                                                )
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Reply Buttons / List Settings */}
+                            {messageMode !== "text" && messageMode !== "template" && (
+                                <div className="shrink-0 space-y-3 border-t border-gray-100 bg-white px-3 py-3 sm:px-4">
+                                    {messageMode === "buttons" ? (
+                                        <div className="space-y-2">
+                                            <p className="text-xs font-semibold text-gray-700">
+                                                Reply Buttons (maximum 3)
+                                            </p>
+
+                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                                <input
+                                                    value={button1}
+                                                    onChange={(event) => setButton1(event.target.value)}
+                                                    maxLength={60}
+                                                    placeholder="Button 1 (required)"
+                                                    disabled={sending}
+                                                    className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                />
+
+                                                <input
+                                                    value={button2}
+                                                    onChange={(event) => setButton2(event.target.value)}
+                                                    maxLength={60}
+                                                    placeholder="Button 2 (optional)"
+                                                    disabled={sending}
+                                                    className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                />
+
+                                                <input
+                                                    value={button3}
+                                                    onChange={(event) => setButton3(event.target.value)}
+                                                    maxLength={60}
+                                                    placeholder="Button 3 (optional)"
+                                                    disabled={sending}
+                                                    className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-2">
+                                            <p className="text-xs font-semibold text-gray-700">
+                                                List Message (maximum 10 options)
+                                            </p>
+
+                                            <input
+                                                value={listButtonText}
+                                                onChange={(event) => setListButtonText(event.target.value)}
+                                                maxLength={60}
+                                                placeholder="List button text"
+                                                disabled={sending}
+                                                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                            />
+
+                                            {listRows.map((row, index) => (
+                                                <div
+                                                    key={index}
+                                                    className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                                                >
+                                                    <input
+                                                        value={row.title}
+                                                        onChange={(event) =>
+                                                            setListRows((current) =>
+                                                                current.map((item, i) =>
+                                                                    i === index
+                                                                        ? { ...item, title: event.target.value }
+                                                                        : item
+                                                                )
+                                                            )
+                                                        }
+                                                        maxLength={24}
+                                                        placeholder={`Option ${index + 1} (required)`}
+                                                        disabled={sending}
+                                                        className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                    />
+
+                                                    <input
+                                                        value={row.description}
+                                                        onChange={(event) =>
+                                                            setListRows((current) =>
+                                                                current.map((item, i) =>
+                                                                    i === index
+                                                                        ? { ...item, description: event.target.value }
+                                                                        : item
+                                                                )
+                                                            )
+                                                        }
+                                                        maxLength={72}
+                                                        placeholder="Description (optional)"
+                                                        disabled={sending}
+                                                        className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-[#008069]"
+                                                    />
+                                                </div>
+                                            ))}
+
+                                            <button
+                                                type="button"
+                                                disabled={listRows.length >= 10 || sending}
+                                                onClick={() =>
+                                                    setListRows((current) => [
+                                                        ...current,
+                                                        { title: "", description: "" },
+                                                    ])
+                                                }
+                                                className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                            >
+                                                + Add option
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Bulk Message Composer */}
+                            <form
+                                onSubmit={(event) => event.preventDefault()}
+                                className="shrink-0 border-t border-gray-200 bg-transparent px-2 py-2 sm:px-4 sm:py-3"
+                            >
+                                <div className="flex items-end gap-2 sm:gap-3">
+                                    <select
+                                        value={messageMode}
+                                        onChange={(event) => {
+                                            const mode = event.target.value as
+                                                "text" | "buttons" | "list" | "template";
+
+                                            setMessageMode(mode);
+                                            setError("");
+                                            setNotice("");
+
+                                            if (mode !== "template") {
+                                                setSelectedTemplateId("");
+                                                setTemplateParameters([]);
+                                            }
+                                        }}
+                                        disabled={sending}
+                                        aria-label="Message type"
+                                        className="h-11 w-28 shrink-0 rounded-xl border border-gray-200 bg-white px-2 text-sm outline-none focus:border-[#008069] sm:w-36"
+                                    >
+                                        <option value="text">Normal Text</option>
+                                        <option value="buttons">Reply Buttons</option>
+                                        <option value="list">List Message</option>
+                                        <option value="template">WhatsApp Template</option>
+                                    </select>
+
+                                    {messageMode !== "template" ? (
+                                        <div className="flex min-h-11 min-w-0 flex-1 items-end rounded-xl bg-white px-3 py-1.5 shadow-sm">
+                                            <textarea
+                                                value={draft}
+                                                onChange={(event) => setDraft(event.target.value)}
+                                                maxLength={4096}
+                                                rows={1}
+                                                placeholder="Type a message"
+                                                disabled={sending}
+                                                className="min-h-8 max-h-32 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-gray-500 [field-sizing:content]"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="min-w-0 flex-1" />
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => void sendReply()}
+                                        disabled={
+                                            sending ||
+                                            (messageMode === "template"
+                                                ? !selectedTemplateId ||
+                                                templateParameters.length !== templateVariableCount ||
+                                                templateParameters.some((value) => !value.trim())
+                                                : !draft.trim())
+                                        }
+                                        title={sending ? "Sending..." : "Send bulk message"}
+                                        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#008069] text-white hover:bg-[#006b58] disabled:cursor-not-allowed disabled:bg-gray-300"
+                                    >
+                                        {sending ? (
+                                            <LoaderCircle size={19} className="animate-spin" />
+                                        ) : (
+                                            <Send size={19} />
+                                        )}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    ) : selectedPhone ? (
+
+
                         <>
                             {/* Chat contact header */}
 
@@ -2000,10 +2609,10 @@ useEffect(() => {
                                                                 }
                                                                 disabled={!bot.question}
                                                                 className={`flex min-h-32 flex-col rounded-xl border p-3 text-left transition ${selected
-                                                                        ? "border-[#008069] bg-green-100 ring-2 ring-[#008069]"
-                                                                        : bot.sourceTemplateId
-                                                                            ? "border-green-400 bg-green-50 hover:border-green-600"
-                                                                            : "border-gray-200 bg-white hover:border-[#008069] hover:bg-gray-50"
+                                                                    ? "border-[#008069] bg-green-100 ring-2 ring-[#008069]"
+                                                                    : bot.sourceTemplateId
+                                                                        ? "border-green-400 bg-green-50 hover:border-green-600"
+                                                                        : "border-gray-200 bg-white hover:border-[#008069] hover:bg-gray-50"
                                                                     } disabled:cursor-not-allowed disabled:opacity-50`}
                                                             >
                                                                 <div className="flex w-full items-start justify-between gap-1">

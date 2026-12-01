@@ -87,7 +87,18 @@ export default function GrammarTable({
     };
   }, [hiddenRows, tableData, revealedRows]);
   const [menu, setMenu] = useState<any>(null);
+  const [activeCell, setActiveCell] = useState<string | null>(null);
+  const activeCellRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (activeCell) {
+      activeCellRef.current?.focus();
+      activeCellRef.current?.setSelectionRange(
+        activeCellRef.current.value.length,
+        activeCellRef.current.value.length
+      );
+    }
+  }, [activeCell]);
   const [selected, setSelected] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [hoverRow, setHoverRow] = useState<string | null>(null);
@@ -333,9 +344,20 @@ export default function GrammarTable({
   };
 
   const handleCellChange = (g: number, r: number, c: string, value: string) => {
-    const updated = [...tableData];
-    updated[g].rows[r][c] = value;
-    setTableData(updated);
+    setTableData(prev =>
+      prev.map((group, groupIndex) =>
+        groupIndex !== g
+          ? group
+          : {
+            ...group,
+            rows: group.rows.map((row, rowIndex) =>
+              rowIndex !== r
+                ? row
+                : { ...row, [c]: value }
+            )
+          }
+      )
+    );
   };
   const highlightText = (text: string) => {
     if (!text) return null;
@@ -776,7 +798,7 @@ export default function GrammarTable({
                           cell: true
                         });
                       }}
-                      className={`border whitespace-nowrap ${col === "subject" ? "text-center" : "text-left"} ${isRowHidden
+                      className={`relative border whitespace-nowrap ${col === "subject" ? "text-center" : "text-left"} ${isRowHidden
                         ? "w-0 h-0 min-h-0 p-0 border-0 overflow-hidden"
                         : hiddenColumns.includes(col)
                           ? "w-0 min-w-0 max-w-0 p-0 border-0 overflow-hidden"
@@ -787,21 +809,44 @@ export default function GrammarTable({
                         }`}
                     >
                       {!isRowHidden && !hiddenColumns.includes(col) && (
-                        <div
-                          contentEditable
-                          suppressContentEditableWarning
-                          className={`bg-transparent outline-none border-none p-0 m-0 min-w-[20px] ${col === "subject" ? "text-center" : "text-left"}`}
-                          onInput={(e) => {
-                            handleCellChange(
-                              gIndex,
-                              rIndex,
-                              col,
-                              e.currentTarget.innerText
-                            );
-                          }}
-                        >
-                          {highlightText(row[col] || "")}
-                        </div>
+                        activeCell === key ? (
+    <>
+        <span
+            aria-hidden="true"
+            className="invisible inline-block whitespace-pre px-1"
+        >
+            {row[col] || "\u00a0"}
+        </span>
+
+        <input
+            ref={activeCellRef}
+            type="text"
+            value={row[col] || ""}
+            onChange={(e) => {
+                handleCellChange(
+                    gIndex,
+                    rIndex,
+                    col,
+                    e.currentTarget.value
+                );
+            }}
+            onBlur={() => setActiveCell(null)}
+            onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                    e.currentTarget.blur();
+                }
+            }}
+            className={`absolute inset-0 z-10 h-full w-full min-w-0 max-w-full box-border bg-white outline-none border-none px-1 py-0 m-0 ${col === "subject" ? "text-center" : "text-left"}`}
+        />
+    </>
+) : (
+                          <div
+                            onClick={() => setActiveCell(key)}
+                            className={`bg-transparent min-w-[20px] cursor-text ${col === "subject" ? "text-center" : "text-left"}`}
+                          >
+                            {highlightText(row[col] || "")}
+                          </div>
+                        )
                       )}
                     </td>
                   );

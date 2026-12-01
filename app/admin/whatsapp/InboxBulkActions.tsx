@@ -62,6 +62,7 @@ type Props = {
     onOpenConversation: (phone: string) => void;
     selectedPhone: string;
     onRefreshInbox: () => Promise<unknown> | void;
+    onSelectionChange: (phones: string[]) => void;
 };
 
 function normalizePhone(value: string) {
@@ -133,6 +134,7 @@ export default function InboxBulkActions({
     onOpenConversation,
     selectedPhone,
     onRefreshInbox,
+    onSelectionChange,
 }: Props) {
     const [chatSearch, setChatSearch] = useState("");
     const [visibleChatCount, setVisibleChatCount] = useState(50);
@@ -216,6 +218,9 @@ export default function InboxBulkActions({
         };
     }, []);
     const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
+        useEffect(() => {
+        onSelectionChange(selectedPhones);
+    }, [selectedPhones, onSelectionChange]);
     const [demoSchedules, setDemoSchedules] = useState<DemoSchedule[]>([]);
     const [slotFilterPhones, setSlotFilterPhones] = useState<string[] | null>(null);
 
@@ -1369,9 +1374,16 @@ export default function InboxBulkActions({
             <div className="min-h-0 flex-1 overflow-y-auto">
 
                 <div className="sticky top-0 z-20 -mt-3 mb-2 flex items-center justify-between gap-2 bg-white px-3 py-1.5 text-xs text-gray-500 shadow-md">
-                    <span>
-                        Chats ({filteredConversations.length})
-                    </span>
+                    <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium text-gray-700">
+                        <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            onChange={toggleAllVisible}
+                            disabled={!filteredConversations.length || sending}
+                            className="size-3.5 accent-[#008069]"
+                        />
+                        Select All ({filteredConversations.length})
+                    </label>
 
                     <div className="flex shrink-0 items-center gap-2">
                         <button
@@ -1635,7 +1647,7 @@ export default function InboxBulkActions({
                             </div>
 
                         );
-                                      })
+                    })
                 )}
 
                 {displayedConversations.length < filteredConversations.length && (
