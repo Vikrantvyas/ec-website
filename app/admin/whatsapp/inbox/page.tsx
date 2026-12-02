@@ -225,6 +225,7 @@ export default function WhatsAppInboxPage() {
 
     const [selectedPhone, setSelectedPhone] = useState("");
     const [bulkSelectedPhones, setBulkSelectedPhones] = useState<string[]>([]);
+    const [campaignPhones, setCampaignPhones] = useState<string[]>([]);
     const [draft, setDraft] = useState("");
 
     const [messageMode, setMessageMode] = useState<"text" | "buttons" | "list" | "template">("text");
@@ -629,13 +630,36 @@ export default function WhatsAppInboxPage() {
                     };
                 })(),
 
-                supabase
-                    .from("whatsapp_inbound_messages")
-                    .select(
-                        "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
-                    )
-                    .order("received_at", { ascending: false })
-                    .limit(1000),
+                (async () => {
+    const pageSize = 1000;
+    const allInbound: InboundMessage[] = [];
+
+    for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+            .from("whatsapp_inbound_messages")
+            .select(
+                "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
+            )
+            .order("received_at", { ascending: false })
+            .range(from, from + pageSize - 1);
+
+        if (error) {
+            return { data: null, error };
+        }
+
+        const page = (data ?? []) as InboundMessage[];
+        allInbound.push(...page);
+
+        if (page.length < pageSize) {
+            break;
+        }
+    }
+
+    return {
+        data: allInbound,
+        error: null,
+    };
+})(),
 
                 (async () => {
                     const pageSize = 1000;
@@ -963,6 +987,34 @@ export default function WhatsAppInboxPage() {
 
         void loadBotTemplates();
     }, []);
+    useEffect(() => {
+        if (searchParams.get("source") !== "bot-analysis") return;
+
+        try {
+            const savedPhones = sessionStorage.getItem(
+                "ec_whatsapp_bot_analysis_phones"
+            );
+
+            if (!savedPhones) return;
+
+            const parsed: unknown = JSON.parse(savedPhones);
+
+            if (Array.isArray(parsed)) {
+                setCampaignPhones(
+                    [...new Set(
+                        parsed
+                            .filter((phone): phone is string => typeof phone === "string")
+                            .map((phone) => normalizePhone(phone))
+                            .filter(Boolean)
+                    )]
+                );
+            }
+        } catch (error) {
+            console.error("Bot Analysis phones load failed:", error);
+        } finally {
+            sessionStorage.removeItem("ec_whatsapp_bot_analysis_phones");
+        }
+    }, [searchParams]);
     useEffect(() => {
         if (!requestedPhone || contacts.length === 0 && inbound.length === 0) {
             return;
@@ -1874,10 +1926,9 @@ export default function WhatsAppInboxPage() {
                             onOpenConversation={openConversation}
                             onRefreshInbox={loadInbox}
                             onSelectionChange={setBulkSelectedPhones}
+                            campaignPhones={campaignPhones}
                         />
                     )}
-
-
                 </aside>
 
                 {/* Chat panel */}
@@ -1949,140 +2000,139 @@ export default function WhatsAppInboxPage() {
 
                                 </div>
                             </header>
-{/* Bulk Bot First Question Grid Popup */}
-{botGridOpen && (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6">
-        <div className="flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+                            {/* Bulk Bot First Question Grid Popup */}
+                            {botGridOpen && (
+                                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6">
+                                    <div className="flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
 
-            <div className="flex items-center justify-between border-b px-4 py-3 sm:px-5">
-                <div>
-                    <h2 className="text-base font-semibold text-gray-800">
-                        Select Bot
-                    </h2>
-                    <p className="text-xs text-gray-500">
-                        हर Bot का पहला Question देखकर चुनें।
-                    </p>
-                </div>
+                                        <div className="flex items-center justify-between border-b px-4 py-3 sm:px-5">
+                                            <div>
+                                                <h2 className="text-base font-semibold text-gray-800">
+                                                    Select Bot
+                                                </h2>
+                                                <p className="text-xs text-gray-500">
+                                                    हर Bot का पहला Question देखकर चुनें।
+                                                </p>
+                                            </div>
 
-                <button
-                    type="button"
-                    onClick={() => setBotGridOpen(false)}
-                    className="rounded-lg px-3 py-2 text-gray-500 hover:bg-gray-100"
-                >
-                    ✕
-                </button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-                {botGridLoading ? (
-                    <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-500">
-                        <LoaderCircle size={20} className="animate-spin" />
-                        Loading Bots...
-                    </div>
-                ) : botFirstQuestions.length === 0 ? (
-                    <p className="py-10 text-center text-sm text-gray-500">
-                        कोई Active Bot नहीं मिला।
-                    </p>
-                ) : (
-                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-                        {botFirstQuestions.map((bot) => {
-                            const selected = selectedGridBotId === bot.id;
-
-                            return (
-                                <button
-                                    key={bot.id}
-                                    type="button"
-                                    onClick={() => setSelectedGridBotId(bot.id)}
-                                    disabled={!bot.question}
-                                    className={`flex min-h-32 flex-col rounded-xl border p-3 text-left transition ${
-                                        selected
-                                            ? "border-[#008069] bg-green-100 ring-2 ring-[#008069]"
-                                            : bot.sourceTemplateId
-                                                ? "border-green-400 bg-green-50 hover:border-green-600"
-                                                : "border-gray-200 bg-white hover:border-[#008069] hover:bg-gray-50"
-                                    } disabled:cursor-not-allowed disabled:opacity-50`}
-                                >
-                                    <div className="flex w-full items-start justify-between gap-1">
-                                        <span className="text-sm font-semibold text-gray-800">
-                                            {bot.name}
-                                        </span>
-
-                                        {selected && (
-                                            <Check
-                                                size={17}
-                                                className="shrink-0 text-[#008069]"
-                                            />
-                                        )}
-                                    </div>
-
-                                    <p className="mt-3 line-clamp-5 whitespace-pre-wrap break-words text-xs leading-5 text-gray-600">
-                                        {bot.question || "First question available nahi hai."}
-                                    </p>
-
-                                    {bot.buttons.length > 0 && (
-                                        <div className="mt-3 flex flex-wrap gap-1.5">
-                                            {bot.buttons.map((button, index) => (
-                                                <span
-                                                    key={`${bot.id}-${index}`}
-                                                    className="rounded-full border border-[#008069]/30 bg-white px-2 py-1 text-[10px] font-medium text-[#008069]"
-                                                >
-                                                    {button}
-                                                </span>
-                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => setBotGridOpen(false)}
+                                                className="rounded-lg px-3 py-2 text-gray-500 hover:bg-gray-100"
+                                            >
+                                                ✕
+                                            </button>
                                         </div>
-                                    )}
 
-                                    {bot.questionType === "text" && (
-                                        <span className="mt-3 text-[10px] text-gray-400">
-                                            Text Message
-                                        </span>
-                                    )}
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
+                                        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+                                            {botGridLoading ? (
+                                                <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-500">
+                                                    <LoaderCircle size={20} className="animate-spin" />
+                                                    Loading Bots...
+                                                </div>
+                                            ) : botFirstQuestions.length === 0 ? (
+                                                <p className="py-10 text-center text-sm text-gray-500">
+                                                    कोई Active Bot नहीं मिला।
+                                                </p>
+                                            ) : (
+                                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                                                    {botFirstQuestions.map((bot) => {
+                                                        const selected = selectedGridBotId === bot.id;
 
-            <div className="flex items-center justify-between gap-3 border-t bg-gray-50 px-4 py-3 sm:px-5">
-                <span className="min-w-0 truncate text-xs text-gray-500">
-                    {botFirstQuestions.length} Bots available
-                </span>
+                                                        return (
+                                                            <button
+                                                                key={bot.id}
+                                                                type="button"
+                                                                onClick={() => setSelectedGridBotId(bot.id)}
+                                                                disabled={!bot.question}
+                                                                className={`flex min-h-32 flex-col rounded-xl border p-3 text-left transition ${selected
+                                                                    ? "border-[#008069] bg-green-100 ring-2 ring-[#008069]"
+                                                                    : bot.sourceTemplateId
+                                                                        ? "border-green-400 bg-green-50 hover:border-green-600"
+                                                                        : "border-gray-200 bg-white hover:border-[#008069] hover:bg-gray-50"
+                                                                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                                                            >
+                                                                <div className="flex w-full items-start justify-between gap-1">
+                                                                    <span className="text-sm font-semibold text-gray-800">
+                                                                        {bot.name}
+                                                                    </span>
 
-                <div className="flex shrink-0 gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setBotGridOpen(false)}
-                        className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                    >
-                        Cancel
-                    </button>
+                                                                    {selected && (
+                                                                        <Check
+                                                                            size={17}
+                                                                            className="shrink-0 text-[#008069]"
+                                                                        />
+                                                                    )}
+                                                                </div>
 
-                    <button
-                        type="button"
-                        disabled={
-                            !selectedGridBotId ||
-                            botLoading ||
-                            !botFirstQuestions.find(
-                                (bot) =>
-                                    bot.id === selectedGridBotId &&
-                                    bot.question
-                            )
-                        }
-                        onClick={() => {
-                            setSelectedBotId(selectedGridBotId);
-                            setBotGridOpen(false);
-                            setStartBotAfterGrid(false);
-                        }}
-                        className="rounded-lg bg-[#008069] px-5 py-2 text-sm font-semibold text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
-                    >
-                        OK – Select Bot
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-)}
+                                                                <p className="mt-3 line-clamp-5 whitespace-pre-wrap break-words text-xs leading-5 text-gray-600">
+                                                                    {bot.question || "First question available nahi hai."}
+                                                                </p>
+
+                                                                {bot.buttons.length > 0 && (
+                                                                    <div className="mt-3 flex flex-wrap gap-1.5">
+                                                                        {bot.buttons.map((button, index) => (
+                                                                            <span
+                                                                                key={`${bot.id}-${index}`}
+                                                                                className="rounded-full border border-[#008069]/30 bg-white px-2 py-1 text-[10px] font-medium text-[#008069]"
+                                                                            >
+                                                                                {button}
+                                                                            </span>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+
+                                                                {bot.questionType === "text" && (
+                                                                    <span className="mt-3 text-[10px] text-gray-400">
+                                                                        Text Message
+                                                                    </span>
+                                                                )}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-3 border-t bg-gray-50 px-4 py-3 sm:px-5">
+                                            <span className="min-w-0 truncate text-xs text-gray-500">
+                                                {botFirstQuestions.length} Bots available
+                                            </span>
+
+                                            <div className="flex shrink-0 gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setBotGridOpen(false)}
+                                                    className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                                                >
+                                                    Cancel
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    disabled={
+                                                        !selectedGridBotId ||
+                                                        botLoading ||
+                                                        !botFirstQuestions.find(
+                                                            (bot) =>
+                                                                bot.id === selectedGridBotId &&
+                                                                bot.question
+                                                        )
+                                                    }
+                                                    onClick={() => {
+                                                        setSelectedBotId(selectedGridBotId);
+                                                        setBotGridOpen(false);
+                                                        setStartBotAfterGrid(false);
+                                                    }}
+                                                    className="rounded-lg bg-[#008069] px-5 py-2 text-sm font-semibold text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
+                                                >
+                                                    OK – Select Bot
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                             {/* Blank Bulk Chat Area */}
                             <div className="flex flex-1 items-center justify-center px-6 text-center">
                                 <div>

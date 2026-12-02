@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, LoaderCircle, Send } from "lucide-react";
 import InboxFilters, {
     type InboxDemoSchedule,
@@ -63,6 +63,7 @@ type Props = {
     selectedPhone: string;
     onRefreshInbox: () => Promise<unknown> | void;
     onSelectionChange?: (phones: string[]) => void;
+    campaignPhones?: string[];
 };
 
 function normalizePhone(value: string) {
@@ -135,6 +136,7 @@ export default function InboxBulkActions({
     selectedPhone,
     onRefreshInbox,
     onSelectionChange,
+    campaignPhones = [],
 }: Props) {
     const [chatSearch, setChatSearch] = useState("");
     const [visibleChatCount, setVisibleChatCount] = useState(50);
@@ -218,6 +220,29 @@ export default function InboxBulkActions({
         };
     }, []);
     const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
+    const campaignSelectionInitialized = useRef(false);
+    const [ignoreCampaignPhones, setIgnoreCampaignPhones] = useState(false);
+
+    useEffect(() => {
+        if (campaignSelectionInitialized.current) return;
+        if (campaignPhones.length === 0 || conversations.length === 0) return;
+
+        const requestedPhones = new Set(
+            campaignPhones.map(normalizePhone).filter(Boolean)
+        );
+
+        const matchingPhones = conversations
+            .filter((conversation) =>
+                requestedPhones.has(normalizePhone(conversation.phone))
+            )
+            .map((conversation) => conversation.phone);
+
+        setSelectedPhones(matchingPhones);
+        setVisibleChatCount(Math.max(50, matchingPhones.length));
+        setActionMode("text");
+
+        campaignSelectionInitialized.current = true;
+    }, [campaignPhones, conversations]);
     useEffect(() => {
         onSelectionChange?.(selectedPhones);
     }, [selectedPhones, onSelectionChange]);
@@ -424,10 +449,27 @@ export default function InboxBulkActions({
             ? "open" as const
             : "closed" as const;
     }
-    const visibleConversations = useMemo(
-        () => conversations.filter((conversation) => !hiddenChats[normalizePhone(conversation.phone)]),
-        [conversations, hiddenChats]
-    );
+    const visibleConversations = useMemo(() => {
+        const campaignPhoneSet = new Set(
+            campaignPhones.map(normalizePhone).filter(Boolean)
+        );
+
+        return conversations.filter((conversation) => {
+            const phone = normalizePhone(conversation.phone);
+
+            if (hiddenChats[phone]) return false;
+
+            if (
+                !ignoreCampaignPhones &&
+                campaignPhoneSet.size > 0 &&
+                !campaignPhoneSet.has(phone)
+            ) {
+                return false;
+            }
+
+            return true;
+        });
+    }, [conversations, hiddenChats, campaignPhones, ignoreCampaignPhones]);
 
     const [actionMode, setActionMode] = useState<"text" | "bot">("text");
     const [bulkText, setBulkText] = useState("");
@@ -1396,6 +1438,7 @@ export default function InboxBulkActions({
                                     fromDate: "",
                                     toDate: "",
                                 });
+                                setIgnoreCampaignPhones(true);
                                 setLabelFilters({
                                     communityJoined: "all",
                                     demoAttended: "all",

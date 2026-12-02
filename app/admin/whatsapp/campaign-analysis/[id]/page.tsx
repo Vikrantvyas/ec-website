@@ -9,6 +9,7 @@ import {
     BarChart3,
     CheckCircle2,
     Eye,
+    MessageCircle,
     RefreshCw,
     Send,
     Users,
@@ -277,6 +278,7 @@ function BotAnalysisSection({
     selectedButton,
     onButtonClick,
     onUsersClick,
+    onSendToInbox,
 }: {
     rows: BotAnalysisRow[];
     clickUsers: BotClickUser[];
@@ -288,6 +290,7 @@ function BotAnalysisSection({
         pathKey: string,
         view: "users" | "clicks" | "pending"
     ) => void;
+    onSendToInbox: (phones: string[]) => void;
 }) {
     if (rows.length === 0) return null;
 
@@ -477,8 +480,8 @@ function BotAnalysisSection({
                                                         type="button"
                                                         onClick={() => onUsersClick(pathKey, "clicks")}
                                                         className={`rounded-lg px-2.5 py-2 ${isClicksSelected
-                                                                ? "bg-green-100 text-green-800"
-                                                                : "bg-green-50 text-green-800 hover:bg-green-100"
+                                                            ? "bg-green-100 text-green-800"
+                                                            : "bg-green-50 text-green-800 hover:bg-green-100"
                                                             }`}
                                                     >
                                                         Button Clicks {number(childTotalClicks)}
@@ -488,8 +491,8 @@ function BotAnalysisSection({
                                                         type="button"
                                                         onClick={() => onUsersClick(pathKey, "pending")}
                                                         className={`rounded-lg px-2.5 py-2 ${isPendingSelected
-                                                                ? "bg-orange-100 text-orange-800"
-                                                                : "bg-orange-50 text-orange-800 hover:bg-orange-100"
+                                                            ? "bg-orange-100 text-orange-800"
+                                                            : "bg-orange-50 text-orange-800 hover:bg-orange-100"
                                                             }`}
                                                     >
                                                         Pending {number(pendingUsers)}
@@ -504,9 +507,30 @@ function BotAnalysisSection({
 
                                     {isSelected && (
                                         <div className="border-t bg-blue-50/50 p-3">
-                                            <p className="mb-3 text-xs font-bold text-gray-700">
-                                                {selectedListTitle} ({selectedUsers.length})
-                                            </p>
+                                            <div className="mb-3 flex items-center justify-between gap-2">
+                                                <p className="text-xs font-bold text-gray-700">
+                                                    {selectedListTitle} ({selectedUsers.length})
+                                                </p>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        onSendToInbox(
+                                                            [...new Set(
+                                                                selectedUsers
+                                                                    .map((user) => user.phone_number)
+                                                                    .filter((phone) => Boolean(phone?.trim()))
+                                                            )]
+                                                        )
+                                                    }
+                                                    disabled={selectedUsers.length === 0}
+                                                    title="Open these users in WhatsApp Inbox"
+                                                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#008069] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                    <MessageCircle size={14} />
+                                                    WhatsApp
+                                                </button>
+                                            </div>
 
                                             {selectedUsers.length === 0 ? (
                                                 <p className="text-xs text-gray-500">
@@ -1017,6 +1041,24 @@ function CampaignDetailsContent() {
             current === selectionKey ? null : selectionKey
         );
     };
+    const handleSendBotUsersToInbox = (phones: string[]) => {
+        const uniquePhones = [
+            ...new Set(
+                phones
+                    .map((phone) => phone.replace(/\D/g, ""))
+                    .filter(Boolean)
+            ),
+        ];
+
+        if (uniquePhones.length === 0) return;
+
+        sessionStorage.setItem(
+            "ec_whatsapp_bot_analysis_phones",
+            JSON.stringify(uniquePhones)
+        );
+
+        router.push("/admin/whatsapp/inbox?source=bot-analysis");
+    };
     const sortLabel = (key: SortKey) =>
         sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : " ↕";
 
@@ -1133,6 +1175,7 @@ function CampaignDetailsContent() {
                         selectedButton={selectedBotButton}
                         onButtonClick={handleBotButtonClick}
                         onUsersClick={handleBotUsersClick}
+                        onSendToInbox={handleSendBotUsersToInbox}
                     />
                     <section className="rounded-xl border bg-white">
                         <div className="flex flex-col gap-3 border-b p-4 md:flex-row md:items-center md:justify-between">
