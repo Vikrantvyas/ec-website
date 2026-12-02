@@ -70,6 +70,8 @@ type MessageLog = {
     status: string | null;
     error_message: string | null;
     event_at: string;
+    is_bot_message: boolean;
+    bot_is_end: boolean;
 };
 
 type ChatMessage = {
@@ -78,8 +80,9 @@ type ChatMessage = {
     text: string;
     status: string;
     at: string;
+    isBot: boolean;
+    botIsEnd: boolean;
 };
-
 type Conversation = {
     phone: string;
     contactId: string | null;
@@ -631,35 +634,35 @@ export default function WhatsAppInboxPage() {
                 })(),
 
                 (async () => {
-    const pageSize = 1000;
-    const allInbound: InboundMessage[] = [];
+                    const pageSize = 1000;
+                    const allInbound: InboundMessage[] = [];
 
-    for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-            .from("whatsapp_inbound_messages")
-            .select(
-                "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
-            )
-            .order("received_at", { ascending: false })
-            .range(from, from + pageSize - 1);
+                    for (let from = 0; ; from += pageSize) {
+                        const { data, error } = await supabase
+                            .from("whatsapp_inbound_messages")
+                            .select(
+                                "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
+                            )
+                            .order("received_at", { ascending: false })
+                            .range(from, from + pageSize - 1);
 
-        if (error) {
-            return { data: null, error };
-        }
+                        if (error) {
+                            return { data: null, error };
+                        }
 
-        const page = (data ?? []) as InboundMessage[];
-        allInbound.push(...page);
+                        const page = (data ?? []) as InboundMessage[];
+                        allInbound.push(...page);
 
-        if (page.length < pageSize) {
-            break;
-        }
-    }
+                        if (page.length < pageSize) {
+                            break;
+                        }
+                    }
 
-    return {
-        data: allInbound,
-        error: null,
-    };
-})(),
+                    return {
+                        data: allInbound,
+                        error: null,
+                    };
+                })(),
 
                 (async () => {
                     const pageSize = 1000;
@@ -669,7 +672,7 @@ export default function WhatsAppInboxPage() {
                         const { data, error } = await supabase
                             .from("whatsapp_message_logs")
                             .select(
-                                "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at"
+                                "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
                             )
                             .order("event_at", { ascending: false })
                             .range(from, from + pageSize - 1);
@@ -1167,6 +1170,8 @@ export default function WhatsAppInboxPage() {
                 text: getMessageText(message.message_text, message.message_type),
                 status: "received",
                 at: message.received_at,
+                isBot: false,
+                botIsEnd: false,
             }));
 
         const outboundMessages: ChatMessage[] = logs
@@ -1182,8 +1187,9 @@ export default function WhatsAppInboxPage() {
                 text: getMessageText(message.message_text, message.message_type),
                 status: message.status ?? "sent",
                 at: message.event_at,
+                isBot: message.is_bot_message === true,
+                botIsEnd: message.bot_is_end === true,
             }));
-
         // Avoid showing the same message twice if a log is updated.
         const unique = new Map<string, ChatMessage>();
 
@@ -2972,7 +2978,18 @@ export default function WhatsAppInboxPage() {
                                     ) : (
                                         chatMessages.map((message, index) => {
                                             const outgoing = message.direction === "outbound";
+                                            const botLines = message.isBot ? message.text.split("\n") : [];
 
+                                            const botOptions = botLines
+                                                .filter((line) => /^\s*•\s*/.test(line))
+                                                .map((line) => line.replace(/^\s*•\s*/, "").trim());
+
+                                            const botQuestion = message.isBot
+                                                ? botLines
+                                                    .filter((line) => !/^\s*•\s*/.test(line))
+                                                    .join("\n")
+                                                    .trim()
+                                                : message.text;
                                             const previous = chatMessages[index - 1];
 
                                             const showDate =
@@ -3005,16 +3022,47 @@ export default function WhatsAppInboxPage() {
                                                             }`}
                                                     >
                                                         <div
-                                                            className={`max-w-[92%] rounded-lg px-3 py-2 shadow-sm sm:max-w-[82%] md:max-w-[75%] lg:max-w-[68%] ${outgoing
-                                                                ? "rounded-tr-none bg-[#d9fdd3]"
-                                                                : "rounded-tl-none bg-white"
+                                                            className={`max-w-[92%] rounded-lg px-3 py-2 shadow-sm sm:max-w-[82%] md:max-w-[75%] lg:max-w-[68%] ${message.isBot
+                                                                    ? message.botIsEnd
+                                                                        ? "rounded-tr-none bg-[#fff4d6]"
+                                                                        : "rounded-tr-none bg-[#d9fdd3]"
+                                                                    : outgoing
+                                                                        ? "rounded-tr-none bg-[#d9fdd3]"
+                                                                        : "rounded-tl-none bg-white"
                                                                 }`}
                                                         >
+                                                            {message.isBot && (
+                                                                <div className="mb-2 flex items-center gap-1.5">
+                                                                    <span className="rounded bg-[#128c7e] px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-white">
+                                                                        BOT
+                                                                    </span>
+
+                                                                    {message.botIsEnd && (
+                                                                        <span className="text-[10px] font-semibold text-amber-800">
+                                                                            BOT ENDED · TEAM TO TAKE OVER
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            )}
+
                                                             <p className="whitespace-pre-wrap break-words text-[13px] leading-[1.5] text-[#111b21] sm:text-sm">
-                                                                {message.text || "(Empty message)"}
+                                                                {message.isBot ? botQuestion || "(Empty message)" : message.text || "(Empty message)"}
                                                             </p>
 
-                                                            <div className="mt-1 flex items-center justify-end gap-1.5">
+                                                            {message.isBot && botOptions.length > 0 && (
+                                                                <div className="mt-2 space-y-1.5">
+                                                                    {botOptions.map((option, optionIndex) => (
+                                                                        <div
+                                                                            key={`${message.id}-option-${optionIndex}`}
+                                                                            className="rounded-md border border-[#b7d9cd] bg-white px-3 py-2 text-[12px] font-medium text-[#128c7e] shadow-sm"
+                                                                        >
+                                                                            {option}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+
+                                                            <div className="mt-2 flex items-center justify-end gap-1.5">
                                                                 <span className="text-[10px] text-gray-500">
                                                                     {formatChatDate(message.at)}
                                                                 </span>
