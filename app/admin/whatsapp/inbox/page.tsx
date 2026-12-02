@@ -1889,17 +1889,200 @@ export default function WhatsAppInboxPage() {
                     {bulkSelectedPhones.length > 0 ? (
                         <div className="flex min-h-0 flex-1 flex-col bg-[#f7f9fa]">
                             {/* Bulk Chat Header */}
-                            <header className="flex shrink-0 items-center border-b border-gray-200 bg-white px-4 py-3">
-                                <div>
-                                    <h2 className="text-base font-semibold text-[#008069]">
+                            <header className="relative z-10 flex shrink-0 items-center gap-2 border-b border-gray-200 bg-white px-3 py-1.5 shadow-lg sm:px-4">
+
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileChatOpen(false)}
+                                    className="flex size-9 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200 sm:hidden"
+                                    aria-label="Back to chats"
+                                >
+                                    <ArrowLeft size={20} />
+                                </button>
+
+                                <div className="min-w-0 flex-1">
+                                    <div className="truncate text-sm font-semibold text-[#008069]">
                                         Bulk Chat
-                                    </h2>
-                                    <p className="mt-1 text-xs text-gray-500">
-                                        {bulkSelectedPhones.length} contacts selected
-                                    </p>
+                                    </div>
+
+                                    <div className="mt-0.5 text-sm text-gray-600">
+                                        {bulkSelectedPhones.length} Contacts Selected
+                                    </div>
+                                </div>
+
+                                {/* Bot Controls - Bulk Mode */}
+                                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+
+                                    <select
+                                        value={selectedBotId}
+                                        onChange={(event) => setSelectedBotId(event.target.value)}
+                                        disabled={botLoading}
+                                        title="Bot selection is available in Single Chat mode"
+                                        className="w-40 max-w-[38vw] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-400 sm:w-48"
+                                    >
+                                        <option value="">Select an active bot...</option>
+                                        {botTemplates.map((bot) => (
+                                            <option key={bot.id} value={bot.id}>
+                                                {bot.name}
+                                            </option>
+                                        ))}
+                                    </select>
+
+                                    <button
+                                        type="button"
+                                        onClick={openBotGrid}
+                                        disabled={botLoading || botGridLoading}
+                                        title="View bots with first questions"
+                                        className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-[#008069] hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        <Grid2X2 size={19} />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled
+                                        title="Start Bot is available in Single Chat mode"
+                                        className="rounded-lg bg-[#008069] px-4 py-2 text-sm font-medium text-white opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Start Bot
+                                    </button>
+
                                 </div>
                             </header>
+{/* Bulk Bot First Question Grid Popup */}
+{botGridOpen && (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-3 sm:p-6">
+        <div className="flex max-h-[90dvh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
 
+            <div className="flex items-center justify-between border-b px-4 py-3 sm:px-5">
+                <div>
+                    <h2 className="text-base font-semibold text-gray-800">
+                        Select Bot
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                        हर Bot का पहला Question देखकर चुनें।
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => setBotGridOpen(false)}
+                    className="rounded-lg px-3 py-2 text-gray-500 hover:bg-gray-100"
+                >
+                    ✕
+                </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+                {botGridLoading ? (
+                    <div className="flex items-center justify-center gap-2 py-12 text-sm text-gray-500">
+                        <LoaderCircle size={20} className="animate-spin" />
+                        Loading Bots...
+                    </div>
+                ) : botFirstQuestions.length === 0 ? (
+                    <p className="py-10 text-center text-sm text-gray-500">
+                        कोई Active Bot नहीं मिला।
+                    </p>
+                ) : (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                        {botFirstQuestions.map((bot) => {
+                            const selected = selectedGridBotId === bot.id;
+
+                            return (
+                                <button
+                                    key={bot.id}
+                                    type="button"
+                                    onClick={() => setSelectedGridBotId(bot.id)}
+                                    disabled={!bot.question}
+                                    className={`flex min-h-32 flex-col rounded-xl border p-3 text-left transition ${
+                                        selected
+                                            ? "border-[#008069] bg-green-100 ring-2 ring-[#008069]"
+                                            : bot.sourceTemplateId
+                                                ? "border-green-400 bg-green-50 hover:border-green-600"
+                                                : "border-gray-200 bg-white hover:border-[#008069] hover:bg-gray-50"
+                                    } disabled:cursor-not-allowed disabled:opacity-50`}
+                                >
+                                    <div className="flex w-full items-start justify-between gap-1">
+                                        <span className="text-sm font-semibold text-gray-800">
+                                            {bot.name}
+                                        </span>
+
+                                        {selected && (
+                                            <Check
+                                                size={17}
+                                                className="shrink-0 text-[#008069]"
+                                            />
+                                        )}
+                                    </div>
+
+                                    <p className="mt-3 line-clamp-5 whitespace-pre-wrap break-words text-xs leading-5 text-gray-600">
+                                        {bot.question || "First question available nahi hai."}
+                                    </p>
+
+                                    {bot.buttons.length > 0 && (
+                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                            {bot.buttons.map((button, index) => (
+                                                <span
+                                                    key={`${bot.id}-${index}`}
+                                                    className="rounded-full border border-[#008069]/30 bg-white px-2 py-1 text-[10px] font-medium text-[#008069]"
+                                                >
+                                                    {button}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {bot.questionType === "text" && (
+                                        <span className="mt-3 text-[10px] text-gray-400">
+                                            Text Message
+                                        </span>
+                                    )}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 border-t bg-gray-50 px-4 py-3 sm:px-5">
+                <span className="min-w-0 truncate text-xs text-gray-500">
+                    {botFirstQuestions.length} Bots available
+                </span>
+
+                <div className="flex shrink-0 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setBotGridOpen(false)}
+                        className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        disabled={
+                            !selectedGridBotId ||
+                            botLoading ||
+                            !botFirstQuestions.find(
+                                (bot) =>
+                                    bot.id === selectedGridBotId &&
+                                    bot.question
+                            )
+                        }
+                        onClick={() => {
+                            setSelectedBotId(selectedGridBotId);
+                            setBotGridOpen(false);
+                            setStartBotAfterGrid(false);
+                        }}
+                        className="rounded-lg bg-[#008069] px-5 py-2 text-sm font-semibold text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
+                    >
+                        OK – Select Bot
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+)}
                             {/* Blank Bulk Chat Area */}
                             <div className="flex flex-1 items-center justify-center px-6 text-center">
                                 <div>
@@ -2687,7 +2870,10 @@ export default function WhatsAppInboxPage() {
                                                     onClick={() => {
                                                         setSelectedBotId(selectedGridBotId);
                                                         setBotGridOpen(false);
-                                                        setStartBotAfterGrid(true);
+
+                                                        if (bulkSelectedPhones.length === 0) {
+                                                            setStartBotAfterGrid(true);
+                                                        }
                                                     }}
                                                     className="rounded-lg bg-[#008069] px-5 py-2 text-sm font-semibold text-white hover:bg-[#006e5b] disabled:cursor-not-allowed disabled:bg-gray-300"
                                                 >
