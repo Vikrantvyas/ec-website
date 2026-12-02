@@ -284,7 +284,10 @@ function BotAnalysisSection({
     expandedButtons: string[];
     selectedButton: string | null;
     onButtonClick: (pathKey: string, nextNodeId: string | null) => void;
-    onUsersClick: (pathKey: string) => void;
+    onUsersClick: (
+        pathKey: string,
+        view: "users" | "clicks" | "pending"
+    ) => void;
 }) {
     if (rows.length === 0) return null;
 
@@ -368,7 +371,14 @@ function BotAnalysisSection({
                             const pathKey = `${parentButtonId ?? "root"}:${nodeId}:${row.button_id}`;
 
                             const isExpanded = expandedButtons.includes(pathKey);
-                            const isSelected = selectedButton === pathKey;
+                            const selectedView = selectedButton?.startsWith(`${pathKey}::`)
+                                ? selectedButton.split("::").pop()
+                                : null;
+
+                            const isUsersSelected = selectedView === "users";
+                            const isClicksSelected = selectedView === "clicks";
+                            const isPendingSelected = selectedView === "pending";
+                            const isSelected = selectedView !== null;
                             const users = clickUsers.filter(
                                 (user) =>
                                     user.button_id === row.button_id &&
@@ -390,7 +400,27 @@ function BotAnalysisSection({
                             const childUniqueUsers = new Set(
                                 directChildUsers.map((user) => user.phone_number)
                             ).size;
+                            const clickedChildPhones = new Set(
+                                directChildUsers.map((user) => user.phone_number)
+                            );
 
+                            const pendingPeople = users.filter(
+                                (user) => !clickedChildPhones.has(user.phone_number)
+                            );
+
+                            const selectedUsers =
+                                selectedView === "clicks"
+                                    ? directChildUsers
+                                    : selectedView === "pending"
+                                        ? pendingPeople
+                                        : users;
+
+                            const selectedListTitle =
+                                selectedView === "clicks"
+                                    ? "Users who clicked next question"
+                                    : selectedView === "pending"
+                                        ? "Users who have not clicked next question"
+                                        : "Users who clicked this button";
                             const pendingUsers = Math.max(
                                 row.unique_users - childUniqueUsers,
                                 0
@@ -431,8 +461,8 @@ function BotAnalysisSection({
                                         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                                             <button
                                                 type="button"
-                                                onClick={() => onUsersClick(pathKey)}
-                                                className={`rounded-lg px-2.5 py-2 ${isSelected
+                                                onClick={() => onUsersClick(pathKey, "users")}
+                                                className={`rounded-lg px-2.5 py-2 ${isUsersSelected
                                                     ? "bg-blue-100 text-blue-800"
                                                     : "bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-700"
                                                     }`}
@@ -443,13 +473,27 @@ function BotAnalysisSection({
 
                                             {row.has_child_buttons && (
                                                 <>
-                                                    <span className="rounded-lg bg-green-50 px-2.5 py-2 text-green-800">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onUsersClick(pathKey, "clicks")}
+                                                        className={`rounded-lg px-2.5 py-2 ${isClicksSelected
+                                                                ? "bg-green-100 text-green-800"
+                                                                : "bg-green-50 text-green-800 hover:bg-green-100"
+                                                            }`}
+                                                    >
                                                         Button Clicks {number(childTotalClicks)}
-                                                    </span>
+                                                    </button>
 
-                                                    <span className="rounded-lg bg-orange-50 px-2.5 py-2 text-orange-800">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onUsersClick(pathKey, "pending")}
+                                                        className={`rounded-lg px-2.5 py-2 ${isPendingSelected
+                                                                ? "bg-orange-100 text-orange-800"
+                                                                : "bg-orange-50 text-orange-800 hover:bg-orange-100"
+                                                            }`}
+                                                    >
                                                         Pending {number(pendingUsers)}
-                                                    </span>
+                                                    </button>
                                                 </>
                                             )}
                                         </div>
@@ -461,35 +505,45 @@ function BotAnalysisSection({
                                     {isSelected && (
                                         <div className="border-t bg-blue-50/50 p-3">
                                             <p className="mb-3 text-xs font-bold text-gray-700">
-                                                Users who clicked this button ({users.length})
+                                                {selectedListTitle} ({selectedUsers.length})
                                             </p>
 
-                                            {users.length === 0 ? (
+                                            {selectedUsers.length === 0 ? (
                                                 <p className="text-xs text-gray-500">
                                                     No users found.
                                                 </p>
                                             ) : (
-                                                <div className="max-h-64 space-y-2 overflow-y-auto">
-                                                    {users.map((user) => (
-                                                        <div
-                                                            key={user.inbound_id}
-                                                            className="rounded-lg border bg-white p-3 text-xs"
-                                                        >
-                                                            <p className="font-semibold text-gray-800">
-                                                                {user.phone_number || "Unknown number"}
-                                                            </p>
+                                                <div className="max-h-64 overflow-auto rounded-lg border border-gray-200 bg-white">
+                                                    <table className="w-full min-w-[520px] text-left text-xs">
+                                                        <thead className="sticky top-0 bg-gray-100 text-gray-600">
+                                                            <tr>
+                                                                <th className="whitespace-nowrap px-3 py-3">Date</th>
+                                                                <th className="whitespace-nowrap px-3 py-3">Mobile Number</th>
+                                                                <th className="px-3 py-3">Button Text</th>
+                                                            </tr>
+                                                        </thead>
 
-                                                            {user.message_text && (
-                                                                <p className="mt-1 text-gray-600">
-                                                                    {user.message_text}
-                                                                </p>
-                                                            )}
+                                                        <tbody className="divide-y divide-gray-200">
+                                                            {selectedUsers.map((user) => (
+                                                                <tr
+                                                                    key={user.inbound_id}
+                                                                    className="hover:bg-gray-50"
+                                                                >
+                                                                    <td className="whitespace-nowrap px-3 py-3 text-gray-500">
+                                                                        {formatDate(user.received_at)}
+                                                                    </td>
 
-                                                            <p className="mt-1 text-gray-400">
-                                                                {formatDate(user.received_at)}
-                                                            </p>
-                                                        </div>
-                                                    ))}
+                                                                    <td className="whitespace-nowrap px-3 py-3 font-semibold text-gray-800">
+                                                                        {user.phone_number || "Unknown number"}
+                                                                    </td>
+
+                                                                    <td className="px-3 py-3 text-gray-700">
+                                                                        {user.message_text || user.button_name || "—"}
+                                                                    </td>
+                                                                </tr>
+                                                            ))}
+                                                        </tbody>
+                                                    </table>
                                                 </div>
                                             )}
                                         </div>
@@ -518,7 +572,7 @@ function BotAnalysisSection({
         <section className="rounded-xl border bg-white p-4 md:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  
+
                     <p className="mt-1 text-sm text-green-700">
                         Bot: {rows[0]?.bot_name}
                     </p>
@@ -953,9 +1007,14 @@ function CampaignDetailsContent() {
         );
     };
 
-    const handleBotUsersClick = (pathKey: string) => {
+    const handleBotUsersClick = (
+        pathKey: string,
+        view: "users" | "clicks" | "pending"
+    ) => {
+        const selectionKey = `${pathKey}::${view}`;
+
         setSelectedBotButton((current) =>
-            current === pathKey ? null : pathKey
+            current === selectionKey ? null : selectionKey
         );
     };
     const sortLabel = (key: SortKey) =>
