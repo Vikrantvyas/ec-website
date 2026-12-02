@@ -62,7 +62,7 @@ type Props = {
     onOpenConversation: (phone: string) => void;
     selectedPhone: string;
     onRefreshInbox: () => Promise<unknown> | void;
-    onSelectionChange: (phones: string[]) => void;
+    onSelectionChange?: (phones: string[]) => void;
 };
 
 function normalizePhone(value: string) {
@@ -218,8 +218,8 @@ export default function InboxBulkActions({
         };
     }, []);
     const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
-        useEffect(() => {
-        onSelectionChange(selectedPhones);
+    useEffect(() => {
+        onSelectionChange?.(selectedPhones);
     }, [selectedPhones, onSelectionChange]);
     const [demoSchedules, setDemoSchedules] = useState<DemoSchedule[]>([]);
     const [slotFilterPhones, setSlotFilterPhones] = useState<string[] | null>(null);
