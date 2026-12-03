@@ -75,7 +75,13 @@ const HIDDEN_CHATS_STORAGE_KEY = "ec_whatsapp_inbox_hidden_chats_v1";
 const HIDDEN_CHAT_EVENT = "inbox-chat-hidden";
 
 type HiddenChats = Record<string, number>;
-
+type InboxConversationFilter =
+    | "all"
+    | "unread"
+    | "replied"
+    | "open"
+    | "closed"
+    | "opted_out";
 function readHiddenChats(): HiddenChats {
     try {
         const saved = window.localStorage.getItem(HIDDEN_CHATS_STORAGE_KEY);
@@ -162,6 +168,74 @@ export default function InboxBulkActions({
             classJoined: boolean;
         }>
     >({});
+    const [optedOutPhones, setOptedOutPhones] = useState<string[]>([]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        async function loadLeadLabelStatus() {
+            try {
+                const batchSize = 1000;
+                let from = 0;
+
+                const statusMap: Record<string, {
+                    communityJoined: boolean;
+                    demoAttended: boolean;
+                    classJoined: boolean;
+                }> = {};
+
+                const optedOutSet = new Set<string>();
+
+                while (true) {
+                    const { data, error } = await supabase
+                        .from("meta_leads")
+                        .select(
+                            "whatsapp_number, community_joined, demo_attended, class_joined, whatsapp_opted_out"
+                        )
+                        .range(from, from + batchSize - 1);
+
+                    if (error) throw error;
+
+                    const rows = data ?? [];
+
+                    for (const lead of rows) {
+                        const phone = normalizeEnquiryPhone(
+                            String(lead.whatsapp_number ?? "")
+                        );
+
+                        if (!phone) continue;
+
+                        statusMap[phone] = {
+                            communityJoined: Boolean(lead.community_joined),
+                            demoAttended: Boolean(lead.demo_attended),
+                            classJoined: Boolean(lead.class_joined),
+                        };
+
+                        if (lead.whatsapp_opted_out === true) {
+                            optedOutSet.add(phone);
+                        }
+                    }
+
+                    if (rows.length < batchSize) break;
+
+                    from += batchSize;
+                }
+
+                if (!cancelled) {
+                    setLeadLabelStatus(statusMap);
+                    setOptedOutPhones(Array.from(optedOutSet));
+                }
+            } catch (err) {
+                console.error("Inbox label status load failed:", err);
+            }
+        }
+
+        void loadLeadLabelStatus();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
     useEffect(() => {
         let cancelled = false;
 
@@ -355,8 +429,9 @@ export default function InboxBulkActions({
     const [showBulkActions, setShowBulkActions] = useState(false);
     const [openTextOnly, setOpenTextOnly] = useState(false);
     const [openTextLoading, setOpenTextLoading] = useState(false);
-    const [showOnlyReplied, setShowOnlyReplied] = useState(false);
 
+    const [conversationFilter, setConversationFilter] =
+        useState<InboxConversationFilter>("all");
     const [latestInboundByPhone, setLatestInboundByPhone] = useState<
         Record<string, number>
     >({});
@@ -552,24 +627,70 @@ export default function InboxBulkActions({
                     )
                 );
 
-        const repliedConversations = showOnlyReplied
-            ? slotConversations.filter((conversation) =>
-                inbound.some(
-                    (message) =>
-                        normalizePhone(message.phone_number) ===
-                        normalizePhone(conversation.phone)
-                )
-            )
-            : slotConversations;
-
-        if (!openTextOnly) return repliedConversations;
-
         const now = Date.now();
         const windowMs = 24 * 60 * 60 * 1000;
 
-        return repliedConversations.filter((conversation) => {
+        const filteredByConversationStatus = slotConversations.filter(
+            (conversation) => {
+                const phoneKey = normalizePhone(conversation.phone);
+                const enquiryPhone = normalizeEnquiryPhone(conversation.phone);
+                const latestInboundAt = latestInboundAtByPhone[phoneKey];
+
+                switch (conversationFilter) {
+                    case "unread":
+                        return (unreadCounts[phoneKey] ?? 0) > 0;
+
+                    case "replied":
+                        return latestInboundAt !== undefined;
+
+                    case "open":
+                        return (
+                            latestInboundAt !== undefined &&
+                            latestInboundAt <= now &&
+                            now - latestInboundAt < windowMs
+                        );
+
+                    case "closed":
+                        return (
+                            latestInboundAt !== undefined &&
+                            latestInboundAt <= now &&
+                            now - latestInboundAt >= windowMs
+                        );
+                    case "opted_out": {
+                        const contact = contacts.find(
+                            (item) =>
+                                normalizeEnquiryPhone(item.phone_number) ===
+                                enquiryPhone
+                        );
+
+                        const consentStatus = String(
+                            contact?.consent_status ?? ""
+                        ).toLowerCase().trim();
+
+                        return (
+                            optedOutPhones.includes(enquiryPhone) ||
+                            [
+                                "opted_out",
+                                "optout",
+                                "unsubscribed",
+                                "stopped",
+                                "blocked",
+                            ].includes(consentStatus)
+                        );
+                    }
+
+                    case "all":
+                    default:
+                        return true;
+                }
+            }
+        );
+
+        if (!openTextOnly) return filteredByConversationStatus;
+
+        return filteredByConversationStatus.filter((conversation) => {
             const phoneKey = normalizePhone(conversation.phone);
-            const latestInboundAt = latestInboundByPhone[phoneKey];
+            const latestInboundAt = latestInboundAtByPhone[phoneKey];
 
             return (
                 latestInboundAt !== undefined &&
@@ -579,11 +700,13 @@ export default function InboxBulkActions({
         });
     }, [
         slotFilterPhones,
-        showOnlyReplied,
-        inbound,
+        conversationFilter,
+        unreadCounts,
+        latestInboundAtByPhone,
+        optedOutPhones,
+        contacts,
         openTextOnly,
         visibleConversations,
-        latestInboundByPhone,
     ]);
     const filteredConversations = useMemo(() => {
 
@@ -741,12 +864,12 @@ export default function InboxBulkActions({
         smartSearch,
         labelFilters,
         openTextOnly,
-        showOnlyReplied,
+        conversationFilter,
         slotFilterPhones,
     ]);
     useEffect(() => {
-        // Only Replied sirf display filter hai, auto-selection nahi.
-        if (showOnlyReplied) return;
+        // Dropdown filters sirf display filter hain; auto-selection nahi.
+        if (conversationFilter !== "all") return;
 
         const hasSmartCriteria =
             smartSearch.text.trim().length > 0 ||
@@ -773,7 +896,7 @@ export default function InboxBulkActions({
         chatSearch,
         labelFilters,
         filteredConversations,
-        showOnlyReplied,
+        conversationFilter,
     ]);
     const selectedBot = botTemplates.find((bot) => bot.id === selectedBotId);
     async function loadOpenTextContacts() {
@@ -1233,7 +1356,14 @@ export default function InboxBulkActions({
                     normalizePhone(phone) === normalizePhone(conversation.phone)
             )
         );
-
+    const conversationFilterLabel: Record<InboxConversationFilter, string> = {
+        all: "All",
+        unread: "Unread",
+        replied: "Replied Only",
+        open: "Open Window",
+        closed: "Close Window",
+        opted_out: "Opt Out",
+    };
     return (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="shrink-0 space-y-3 bg-white p-3">
@@ -1430,45 +1560,48 @@ export default function InboxBulkActions({
                     </label>
 
                     <div className="flex shrink-0 items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSmartSearch({
+                        <select
+                            value={conversationFilter}
+                            disabled={sending}
+                            onChange={(event) => {
+                                const nextFilter =
+                                    event.target.value as InboxConversationFilter;
 
-                                    text: "",
-                                    scope: "incoming",
-                                    fromDate: "",
-                                    toDate: "",
-                                });
-                                setIgnoreCampaignPhones(true);
-                                setLabelFilters({
-                                    communityJoined: "all",
-                                    demoAttended: "all",
-                                    classJoined: "all",
-                                });
-                                setSelectedSlotKeys([]);
-                                setDraftSlotKeys([]);
-                                setShowDemoSlots(false);
-                                setOpenTextOnly(false);
-                                setShowOnlyReplied(false);
-                                setSlotFilterPhones(null);
-                                setSelectedPhones([]);
+                                setConversationFilter(nextFilter);
+
+                                if (nextFilter === "all") {
+                                    setSmartSearch({
+                                        text: "",
+                                        scope: "incoming",
+                                        fromDate: "",
+                                        toDate: "",
+                                    });
+
+                                    setIgnoreCampaignPhones(true);
+
+                                    setLabelFilters({
+                                        communityJoined: "all",
+                                        demoAttended: "all",
+                                        classJoined: "all",
+                                    });
+
+                                    setSelectedSlotKeys([]);
+                                    setDraftSlotKeys([]);
+                                    setShowDemoSlots(false);
+                                    setOpenTextOnly(false);
+                                    setSlotFilterPhones(null);
+                                    setSelectedPhones([]);
+                                }
                             }}
-                            className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                            className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-semibold text-gray-700 outline-none focus:border-[#008069]"
                         >
-                            All
-                        </button>
-                        <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-gray-700">
-                            <input
-                                type="checkbox"
-                                checked={showOnlyReplied}
-                                onChange={(event) => {
-                                    setShowOnlyReplied(event.target.checked);
-                                }}
-                                className="size-3.5 accent-[#008069]"
-                            />
-                            Only Replied
-                        </label>
+                            <option value="all">All</option>
+                            <option value="unread">Unread</option>
+                            <option value="replied">Replied Only</option>
+                            <option value="open">Open Window</option>
+                            <option value="closed">Close Window</option>
+                            <option value="opted_out">Opt Out</option>
+                        </select>
                         <InboxFilters
 
                             demoSchedules={demoSchedules}
@@ -1505,10 +1638,10 @@ export default function InboxBulkActions({
                         />
                     </div>
                 </div>
-
+                
                 {filteredConversations.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-gray-500">
-                        No conversations found
+                        No conversation found in {conversationFilterLabel[conversationFilter]}
                     </p>
                 ) : (
                     displayedConversations.map((conversation) => {
@@ -1516,7 +1649,7 @@ export default function InboxBulkActions({
                         const checked = selectedPhones.some(
                             (phone) => normalizePhone(phone) === phoneKey
                         );
-                        
+
                         const isActiveChat =
                             normalizePhone(selectedPhone) === phoneKey;
                         return (
@@ -1622,7 +1755,7 @@ export default function InboxBulkActions({
                                                         );
                                                     })()}
 
-                                                   
+
                                                 </div>
 
                                                 <span className="shrink-0 text-[11px] leading-4 text-[#667781]">
