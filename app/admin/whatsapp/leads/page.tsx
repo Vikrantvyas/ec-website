@@ -262,6 +262,8 @@ export default function WhatsAppInboxPage() {
     const [activeBotPhones, setActiveBotPhones] = useState<string[]>([]);
     const [endingBot, setEndingBot] = useState(false);
     const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+    const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+    const processedUnreadIdsRef = useRef<Set<string>>(new Set());
     const previousInboundIdsRef = useRef<Set<string>>(new Set());
     const inboxInitializedRef = useRef(false);
     const audioContextRef = useRef<AudioContext | null>(null);
@@ -678,11 +680,39 @@ export default function WhatsAppInboxPage() {
             if (inboxInitializedRef.current) {
                 const previousIds = previousInboundIdsRef.current;
 
-                const hasNewInbound = nextInbound.some(
+                const newlyArrivedMessages = nextInbound.filter(
                     (message) => !previousIds.has(message.id)
                 );
 
-                if (hasNewInbound) {
+                const freshUnreadMessages = newlyArrivedMessages.filter((message) => {
+                    if (processedUnreadIdsRef.current.has(message.id)) {
+                        return false;
+                    }
+
+                    processedUnreadIdsRef.current.add(message.id);
+                    return true;
+                });
+
+                if (freshUnreadMessages.length > 0) {
+                    const unreadByPhone: Record<string, number> = {};
+
+                    freshUnreadMessages.forEach((message) => {
+                        const phone = normalizePhone(message.phone_number);
+                        if (!phone) return;
+
+                        unreadByPhone[phone] = (unreadByPhone[phone] ?? 0) + 1;
+                    });
+
+                    setUnreadCounts((current) => {
+                        const next = { ...current };
+
+                        Object.entries(unreadByPhone).forEach(([phone, count]) => {
+                            next[phone] = (next[phone] ?? 0) + count;
+                        });
+
+                        return next;
+                    });
+
                     playNotificationSound();
                 }
             }
@@ -1342,6 +1372,16 @@ export default function WhatsAppInboxPage() {
 
 
     function openConversation(phone: string) {
+        const phoneKey = normalizePhone(phone);
+
+        setUnreadCounts((current) => {
+            if (!current[phoneKey]) return current;
+
+            const next = { ...current };
+            delete next[phoneKey];
+            return next;
+        });
+
         setSelectedPhone(phone);
         setMobileChatOpen(true);
         setNotice("");
@@ -1397,6 +1437,7 @@ export default function WhatsAppInboxPage() {
                 >
 
                     <InboxBulkActions
+                        unreadCounts={unreadCounts}
                         conversations={conversations}
                         selectedPhone={selectedPhone}
                         formSubmittedPhones={formSubmittedPhones}

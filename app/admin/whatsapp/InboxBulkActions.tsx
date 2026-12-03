@@ -51,6 +51,7 @@ type BotTemplate = {
 type DemoSchedule = InboxDemoSchedule;
 type Props = {
     conversations: InboxConversation[];
+    unreadCounts: Record<string, number>;
     formSubmittedPhones: string[];
     contacts: InboxContact[];
     inbound: InboxInbound[];
@@ -134,6 +135,7 @@ export default function InboxBulkActions({
     activeBotPhones,
     onOpenConversation,
     selectedPhone,
+    unreadCounts,
     onRefreshInbox,
     onSelectionChange,
     campaignPhones = [],
@@ -1514,9 +1516,7 @@ export default function InboxBulkActions({
                         const checked = selectedPhones.some(
                             (phone) => normalizePhone(phone) === phoneKey
                         );
-                        const botActive = activeBotPhones.some(
-                            (phone) => normalizePhone(phone) === phoneKey
-                        );
+                        
                         const isActiveChat =
                             normalizePhone(selectedPhone) === phoneKey;
                         return (
@@ -1577,7 +1577,16 @@ export default function InboxBulkActions({
                                                     <span className="truncate text-[15px] font-medium leading-5 text-[#111b21]">
                                                         {conversation.name}
                                                     </span>
-
+                                                    {(unreadCounts[phoneKey] ?? 0) > 0 && (
+                                                        <span
+                                                            title={`${unreadCounts[phoneKey]} unread messages`}
+                                                            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-bold text-white"
+                                                        >
+                                                            {unreadCounts[phoneKey] > 99
+                                                                ? "99+"
+                                                                : unreadCounts[phoneKey]}
+                                                        </span>
+                                                    )}
                                                     {formSubmittedPhoneSet.has(
                                                         normalizeEnquiryPhone(conversation.phone)
                                                     ) && (
@@ -1613,12 +1622,7 @@ export default function InboxBulkActions({
                                                         );
                                                     })()}
 
-                                                    {botActive && (
-                                                        <span
-                                                            className="size-2 shrink-0 rounded-full bg-[#25d366]"
-                                                            title="Bot Active"
-                                                        />
-                                                    )}
+                                                   
                                                 </div>
 
                                                 <span className="shrink-0 text-[11px] leading-4 text-[#667781]">
