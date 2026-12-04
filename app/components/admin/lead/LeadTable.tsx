@@ -49,7 +49,7 @@ export default function LeadTable({
   const [excludeEnquiryDate, setExcludeEnquiryDate] = useState(false);
   const [showColumns, setShowColumns] = useState(false);
 
- const [sortField, setSortField] = useState("enquiry_date");
+  const [sortField, setSortField] = useState("enquiry_date");
   const [sortOrder, setSortOrder] = useState("desc");
 
   const [page, setPage] = useState(1);
@@ -78,7 +78,51 @@ export default function LeadTable({
   });
 
   const [branchList, setBranchList] = useState<any[]>([]);
+  // WHATSAPP BOT REPLY FILTER
+  const [botTemplates, setBotTemplates] = useState<any[]>([]);
+  const [selectedBotId, setSelectedBotId] = useState("");
+  const [selectedQuestionId, setSelectedQuestionId] = useState("");
+  const [selectedButtonId, setSelectedButtonId] = useState("");
+  const [replyLeadPhones, setReplyLeadPhones] = useState<string[]>([]);
+  const [replyFilterApplied, setReplyFilterApplied] = useState(false);
+  const [replyFilterLoading, setReplyFilterLoading] = useState(false);
+  // SELECTED BOT FLOW
+  const selectedBot = botTemplates.find(
+    (bot) => bot.id === selectedBotId
+  );
 
+  const botNodes = selectedBot?.flow?.nodes || [];
+
+  const selectedQuestion = botNodes.find(
+    (node: any) => node.id === selectedQuestionId
+  );
+
+  const questionOptions = botNodes.filter(
+    (node: any) =>
+      ["buttons", "list"].includes(node.type) &&
+      Array.isArray(node.options) &&
+      node.options.length > 0
+  );
+  // SELECTED QUESTION BUTTONS
+  const buttonOptions = selectedQuestion?.options || [];
+  // LOAD BOT TEMPLATES
+  useEffect(() => {
+    const loadBotTemplates = async () => {
+      const { data, error } = await supabase
+        .from("whatsapp_bot_templates")
+        .select("id, name, flow")
+        .order("name");
+
+      if (error) {
+        console.error("Bot templates loading error:", error);
+        return;
+      }
+
+      setBotTemplates(data || []);
+    };
+
+    loadBotTemplates();
+  }, []);
   /* RESET PAGE */
 
   useEffect(() => {
@@ -177,6 +221,19 @@ export default function LeadTable({
     filtered = filtered.filter(
       l => l.branch_id === filters.branch
     );
+  }
+
+  /* WHATSAPP BOT REPLY FILTER */
+
+  if (replyFilterApplied) {
+    const replyPhoneSet = new Set(replyLeadPhones);
+
+    filtered = filtered.filter((lead) => {
+      const digits = String(lead.mobile_number || "").replace(/\D/g, "");
+      const phone = digits.slice(-10);
+
+      return phone.length === 10 && replyPhoneSet.has(phone);
+    });
   }
 
   /* SORT */
@@ -382,7 +439,59 @@ export default function LeadTable({
     }
 
   };
+  /* APPLY WHATSAPP BOT REPLY FILTER */
 
+  const handleApplyReplyFilter = async () => {
+    if (!selectedBotId || !selectedQuestionId || !selectedButtonId) {
+      alert("Please select Bot, Question and Button Reply.");
+      return;
+    }
+
+    setReplyFilterLoading(true);
+
+    try {
+      const phoneSet = new Set<string>();
+      const batchSize = 1000;
+      let start = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("whatsapp_inbound_messages")
+          .select("phone_number")
+          .eq("interactive_reply_id", selectedButtonId)
+          .range(start, start + batchSize - 1);
+
+        if (error) throw error;
+
+        const rows = data || [];
+
+        rows.forEach((item: any) => {
+          const digits = String(item.phone_number || "").replace(/\D/g, "");
+          const phone = digits.slice(-10);
+
+          if (phone.length === 10) {
+            phoneSet.add(phone);
+          }
+        });
+
+        if (rows.length < batchSize) break;
+
+        start += batchSize;
+      }
+
+      setReplyLeadPhones(Array.from(phoneSet));
+      setReplyFilterApplied(true);
+      setPage(1);
+      setSelectedIds([]);
+      lastSelectedIndexRef.current = null;
+
+    } catch (error) {
+      console.error("Bot reply filter error:", error);
+      alert("Bot reply filter apply nahi ho paya. Please try again.");
+    } finally {
+      setReplyFilterLoading(false);
+    }
+  };
   /* ACTIONS */
 
   const handleEdit = (lead: any) => {
@@ -511,7 +620,94 @@ export default function LeadTable({
         </div>
 
       </div>
+      {/* WHATSAPP BOT REPLY FILTER UI */}
 
+      <div className="flex flex-wrap items-center gap-2 p-3 border rounded-lg bg-gray-50">
+
+        <select
+          value={selectedBotId}
+          onChange={(e) => {
+            setSelectedBotId(e.target.value);
+            setSelectedQuestionId("");
+            setSelectedButtonId("");
+          }}
+          className="px-3 py-2 border rounded-md text-sm min-w-[180px]"
+        >
+          <option value="">Select Bot / Template</option>
+         {botTemplates.map((bot: any) => {
+  const firstQuestion = bot.flow?.nodes?.[0]?.question?.trim();
+
+  return (
+    <option key={bot.id} value={bot.id}>
+      {firstQuestion || bot.name}
+    </option>
+  );
+})}
+        </select>
+
+        <select
+          value={selectedQuestionId}
+          onChange={(e) => {
+            setSelectedQuestionId(e.target.value);
+            setSelectedButtonId("");
+          }}
+          disabled={!selectedBotId}
+          className="px-3 py-2 border rounded-md text-sm min-w-[200px] disabled:bg-gray-100"
+        >
+          <option value="">Select Question</option>
+          {questionOptions.map((node: any) => (
+            <option key={node.id} value={node.id}>
+              {node.questionName || node.question || node.id}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={selectedButtonId}
+          onChange={(e) => setSelectedButtonId(e.target.value)}
+          disabled={!selectedQuestionId}
+          className="px-3 py-2 border rounded-md text-sm min-w-[180px] disabled:bg-gray-100"
+        >
+          <option value="">Select Button Reply</option>
+          <option value="ALL">All</option>
+          {buttonOptions.map((option: any) => (
+            <option key={option.id} value={option.id}>
+              {option.title}
+            </option>
+          ))}
+        </select>
+
+        <button
+          onClick={handleApplyReplyFilter}
+          disabled={replyFilterLoading}
+          className="px-4 py-2 rounded-md text-sm bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {replyFilterLoading ? "Applying..." : "Apply Filter"}
+        </button>
+
+        <button
+          onClick={() => {
+            setSelectedBotId("");
+            setSelectedQuestionId("");
+            setSelectedButtonId("");
+            setReplyLeadPhones([]);
+            setReplyFilterApplied(false);
+            setSelectedIds([]);
+            setPage(1);
+            lastSelectedIndexRef.current = null;
+          }}
+          className="px-4 py-2 rounded-md text-sm border border-red-300 text-red-600 hover:bg-red-50"
+        >
+          Clear Filter
+        </button>
+
+        {replyFilterApplied && (
+          <span className="text-sm font-medium text-green-700">
+            Matching Leads: {filtered.length}
+          </span>
+        )}
+
+      </div>
       {/* TABLE */}
 
       <div className="overflow-auto max-h-[76vh]">
@@ -538,7 +734,7 @@ export default function LeadTable({
 
                   <div className="flex flex-col gap-1">
 
-                    
+
 
                     <select
                       className="text-xs border rounded"
@@ -598,7 +794,7 @@ export default function LeadTable({
 
                   <div className="flex flex-col gap-1">
 
-                    
+
 
                     <select
                       className="text-xs border rounded"
@@ -627,7 +823,7 @@ export default function LeadTable({
 
                   <div className="flex flex-col gap-1">
 
-                  
+
 
                     <select
                       className="text-xs border rounded"
@@ -719,12 +915,12 @@ export default function LeadTable({
 
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       {lead.enquiry_date
-  ? new Date(lead.enquiry_date + "T00:00:00").toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "2-digit",
-    }).replace(",", "")
-  : ""}
+                        ? new Date(lead.enquiry_date + "T00:00:00").toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "2-digit",
+                        }).replace(",", "")
+                        : ""}
                     </td>
 
                   )}
