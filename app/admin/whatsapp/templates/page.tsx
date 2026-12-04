@@ -23,6 +23,7 @@ type Template = {
   category: string;
   status: string;
   components: any[];
+  total_questions?: number | null;
 };
 type UploadedMedia = {
   file: File;
@@ -89,7 +90,58 @@ export default function WhatsAppTemplatesPage() {
       );
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(data.error);
-      setTemplates(data?.templates ?? []);
+      const loadedTemplates = data?.templates ?? [];
+
+      // Database se actual template IDs aur names
+      const { data: dbTemplates, error: dbError } = await supabase
+        .from("whatsapp_templates")
+        .select("id, template_name");
+
+      if (dbError) throw dbError;
+
+      // Bot flows load karein
+      const { data: botTemplates, error: botError } = await supabase
+        .from("whatsapp_bot_templates")
+        .select("source_template_id, flow")
+        .not("source_template_id", "is", null);
+
+      if (botError) throw botError;
+
+      // Database template ID se template name
+      const templateNames = new Map<string, string>();
+
+      for (const item of dbTemplates ?? []) {
+        templateNames.set(item.id, item.template_name.trim().toLowerCase());
+      }
+
+      // Template name se question count
+      const questionCounts = new Map<string, number>();
+
+      for (const bot of botTemplates ?? []) {
+        const templateName = templateNames.get(bot.source_template_id);
+
+        if (!templateName) continue;
+
+        const nodes = Array.isArray(bot.flow?.nodes)
+          ? bot.flow.nodes
+          : [];
+
+        const totalQuestions = nodes.filter((node: any) =>
+          ["buttons", "list"].includes(node?.type)
+        ).length;
+
+        questionCounts.set(templateName, totalQuestions);
+      }
+
+      setTemplates(
+        loadedTemplates.map((template: Template) => ({
+          ...template,
+          total_questions:
+            questionCounts.get(template.template_name.trim().toLowerCase()) ?? null,
+        }))
+      );
+
+     
       setSuccess(`${data?.count ?? 0} templates sync hue.`);
     } catch (e: any) {
       setError(getError(e));
@@ -313,14 +365,16 @@ export default function WhatsAppTemplatesPage() {
     try {
       const { data, error: invokeError } = await supabase.functions.invoke(
         "whatsapp-templates",
-        { body: {
-          action: editing ? "edit" : "create",
-          name: templateName,
-          originalName: editing?.template_name,
-          language,
-          category,
-          components,
-        } },
+        {
+          body: {
+            action: editing ? "edit" : "create",
+            name: templateName,
+            originalName: editing?.template_name,
+            language,
+            category,
+            components,
+          }
+        },
       );
       if (invokeError) throw invokeError;
       if (data?.error) throw new Error(typeof data.error === "string" ? data.error : "Meta template request failed.");
@@ -499,7 +553,7 @@ export default function WhatsAppTemplatesPage() {
               </div>
               <div className="min-h-[400px] p-3">
                 <div className="ml-auto max-w-[95%] overflow-hidden rounded-xl rounded-tr-sm bg-white shadow-sm">
-                  
+
                   {uploadedMedia && mediaType === "IMAGE" && <img src={uploadedMedia.previewUrl} alt="Selected image preview" className="max-h-52 w-full object-cover" />}
                   {uploadedMedia && mediaType === "VIDEO" && <video src={uploadedMedia.previewUrl} controls className="max-h-52 w-full" />}
                   {uploadedMedia && mediaType === "DOCUMENT" && <div className="flex items-center gap-3 bg-gray-100 p-4"><FileText className="h-8 w-8 text-red-600" /><span className="break-all text-sm">{uploadedMedia.file.name}</span></div>}
@@ -530,17 +584,67 @@ export default function WhatsAppTemplatesPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="px-4 py-3">Template</th><th className="px-4 py-3">Language</th><th className="px-4 py-3">Category</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr></thead>
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-4 py-3">Template</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3">First Question / Message</th>
+                <th className="px-4 py-3 text-center">Total Questions</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
             <tbody className="divide-y">
-              {loading && templates.length === 0 ? <tr key="loading"><td colSpan={5} className="p-8 text-center text-gray-500"><LoaderCircle className="mr-2 inline h-4 w-4 animate-spin" />Loading templates...</td></tr>
-                : templates.length === 0 ? <tr key="no-templates"><td colSpan={5} className="p-8 text-center text-gray-500">Koi template nahi mila.</td></tr>
-                : templates.map((template) => <tr key={template.id ?? `${template.template_name}-${template.language_code}`} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-medium">{template.template_name}</td><td className="px-4 py-3">{template.language_code}</td><td className="px-4 py-3 capitalize">{template.category}</td><td className="px-4 py-3"><span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs">{template.status}</span></td>
-                  <td className="px-4 py-3"><div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => startEdit(template)} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-gray-100"><Pencil className="h-3.5 w-3.5" />Edit</button>
-                    <button type="button" onClick={() => void deleteTemplate(template)} disabled={deleting === template.id} className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50">{deleting === template.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Delete</button>
-                  </div></td>
-                </tr>)}
+              {loading && templates.length === 0 ? <tr key="loading"><td colSpan={6} className="p-8 text-center text-gray-500"><LoaderCircle className="mr-2 inline h-4 w-4 animate-spin" />Loading templates...</td></tr>
+                : templates.length === 0 ? <tr key="no-templates"><td colSpan={6} className="p-8 text-center text-gray-500">Koi template nahi mila.</td></tr>
+                  : templates.map((template) => <tr key={template.id ?? `${template.template_name}-${template.language_code}`} className="hover:bg-gray-50">
+                    <td className="px-4 py-3 font-medium">{template.template_name}</td>
+                    <td className="px-4 py-3 capitalize">{template.category}</td>
+                    <td className="px-4 py-3 max-w-[450px]">
+                      {(() => {
+                        const parts = getComponents(template.components ?? []);
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="whitespace-pre-wrap break-words text-gray-700">
+                              {parts.body || "—"}
+                            </div>
+
+                            {parts.buttons.length > 0 && (
+                              <div className="grid grid-cols-3 gap-1">
+                                {parts.buttons.map((button, index) => (
+                                  <div
+                                    key={`${button.type}-${index}`}
+                                    className="min-w-0 rounded-md border border-gray-200 bg-gray-50 px-2 py-1.5 text-center text-xs font-medium text-blue-700 break-words"
+                                  >
+                                    {button.text}
+                                    {button.type === "URL" && (
+                                      <span className="block text-gray-400">(URL)</span>
+                                    )}
+                                    {button.type === "PHONE_NUMBER" && (
+                                      <span className="block text-gray-400">(Call)</span>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {template.total_questions ?? "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs">
+                        {template.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3"><div className="flex justify-end gap-2">
+                      <button type="button" onClick={() => startEdit(template)} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-gray-100"><Pencil className="h-3.5 w-3.5" />Edit</button>
+                      <button type="button" onClick={() => void deleteTemplate(template)} disabled={deleting === template.id} className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50">{deleting === template.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Delete</button>
+                    </div></td>
+                  </tr>)}
             </tbody>
           </table>
         </div>
