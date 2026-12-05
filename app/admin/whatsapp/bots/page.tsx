@@ -1238,89 +1238,6 @@ export default function WhatsAppBotsPage() {
                                 </label>
                             </div>
 
-                            <div className="mt-4">
-                                {approvedTemplates.length === 0 && (
-                                    <p className="mt-1 text-xs text-amber-700">
-                                        कोई approved template नहीं मिला। पहले Templates page पर Sync करें।
-                                    </p>
-                                )}
-                                {selectedTemplateId && (() => {
-                                    const selectedTemplate = approvedTemplates.find(
-                                        (item) => item.id === selectedTemplateId
-                                    );
-
-                                    if (!selectedTemplate) return null;
-
-                                    const components = selectedTemplate.components ?? [];
-                                    const body = components.find((item: any) => item.type === "BODY");
-                                    const header = components.find((item: any) => item.type === "HEADER");
-                                    const footer = components.find((item: any) => item.type === "FOOTER");
-                                    const buttons = components.find((item: any) => item.type === "BUTTONS");
-
-                                    return (
-                                        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-                                            <h3 className="mb-3 font-semibold text-slate-800">
-                                                Original Approved Template Preview
-                                            </h3>
-
-                                            {header?.format === "TEXT" && header.text && (
-                                                <p className="mb-2 font-semibold text-slate-800">
-                                                    {header.text}
-                                                </p>
-                                            )}
-
-                                            {body?.text && (
-                                                <p className="whitespace-pre-wrap text-sm text-slate-700">
-                                                    {body.text}
-                                                </p>
-                                            )}
-
-                                            {footer?.text && (
-                                                <p className="mt-3 text-xs text-slate-500">
-                                                    {footer.text}
-                                                </p>
-                                            )}
-
-                                            {buttons?.buttons?.length > 0 && (
-                                                <div className="mt-4 flex flex-nowrap gap-2 overflow-x-auto">
-                                                    {buttons.buttons.map((button: any, index: number) => (
-                                                        <div
-                                                            key={`${button.type}-${index}`}
-                                                            className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                                                        >
-                                                            {button.type === "URL" ? (
-                                                                <a
-                                                                    href={button.url}
-                                                                    target="_blank"
-                                                                    rel="noopener noreferrer"
-                                                                    className="font-medium text-blue-700 underline"
-                                                                >
-                                                                    🔗 {button.text}
-                                                                </a>
-                                                            ) : (
-                                                                <span className="font-medium text-emerald-700">
-                                                                    ↩ {button.text}
-                                                                </span>
-                                                            )}
-
-                                                            <span className="ml-2 text-xs text-slate-400">
-                                                                {button.type === "URL"
-                                                                    ? "URL Button"
-                                                                    : button.type === "QUICK_REPLY"
-                                                                        ? "Quick Reply"
-                                                                        : button.type}
-                                                            </span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })()}
-                            </div>
-
-
-
                             {(startMode === "automatic" || startMode === "both") && (
                                 <label className="mt-4 block space-y-1.5 text-sm font-medium text-slate-700">
                                     Trigger Keyword
@@ -1475,6 +1392,7 @@ export default function WhatsAppBotsPage() {
                                                     <button
                                                         type="button"
                                                         data-no-card-toggle="true"
+                                                        disabled={index === 0 && Boolean(selectedTemplateId)}
                                                         title="Delete Question"
                                                         onClick={(event) => {
                                                             event.stopPropagation();
@@ -1487,7 +1405,7 @@ export default function WhatsAppBotsPage() {
 
                                                             deleteNode(node.id);
                                                         }}
-                                                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-red-600 hover:bg-red-100"
+                                                        className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-30"
                                                     >
                                                         <Trash2 size={16} />
                                                     </button>
@@ -1604,7 +1522,7 @@ export default function WhatsAppBotsPage() {
                                                                             </div>
                                                                         )}
 
-                                                                        {expandedNodeId === node.id ? (
+                                                                        {expandedNodeId === node.id && !(index === 0 && selectedTemplateId) ? (
                                                                             <div className="flex w-full items-end gap-2">
                                                                                 <div className="w-[25%] min-w-0">
                                                                                     <label className="mb-1 block text-xs font-medium text-slate-600">
@@ -1691,7 +1609,7 @@ export default function WhatsAppBotsPage() {
                                                         </div>
 
                                                         <div className="mt-2 space-y-3">
-                                                            {expandedNodeId === node.id ? (
+                                                            {expandedNodeId === node.id && !(index === 0 && selectedTemplateId) ? (
                                                                 <textarea
                                                                     id={`bot-question-input-${node.id}`}
                                                                     className="w-full min-h-[100px] rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:ring-2 focus:ring-emerald-100"
@@ -1707,7 +1625,31 @@ export default function WhatsAppBotsPage() {
                                                                 />
                                                             ) : (
                                                                 <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
-                                                                    {node.question.trim() || "Question text यहाँ लिखें"}
+                                                                    {index === 0 && selectedTemplateId
+                                                                        ? (() => {
+                                                                            const template = approvedTemplates.find(
+                                                                                (item) => item.id === selectedTemplateId
+                                                                            );
+
+                                                                            const header = template?.components?.find(
+                                                                                (item: any) => item.type === "HEADER"
+                                                                            );
+
+                                                                            const body = template?.components?.find(
+                                                                                (item: any) => item.type === "BODY"
+                                                                            );
+
+                                                                            const footer = template?.components?.find(
+                                                                                (item: any) => item.type === "FOOTER"
+                                                                            );
+
+                                                                            return [
+                                                                                header?.format === "TEXT" ? header.text : "",
+                                                                                body?.text ?? node.question,
+                                                                                footer?.text ?? "",
+                                                                            ].filter(Boolean).join("\n\n");
+                                                                        })()
+                                                                        : node.question.trim() || "Question text यहाँ लिखें"}
                                                                 </p>
                                                             )}
 
@@ -1717,62 +1659,61 @@ export default function WhatsAppBotsPage() {
                                                                     <div className="flex flex-wrap gap-2">
 
 
-                                                                        
-{node.options.map((option) => {
-    const linkedQuestion = flow.nodes.find(
-        (question) => question.id === option.nextNodeId
-    );
 
-    const isEnd = option.nextNodeId === "__END__";
-    const isLinked = Boolean(linkedQuestion) || isEnd;
+                                                                        {node.options.map((option) => {
+                                                                            const linkedQuestion = flow.nodes.find(
+                                                                                (question) => question.id === option.nextNodeId
+                                                                            );
 
-    const linkedQuestionIndex = linkedQuestion
-        ? flow.nodes.findIndex(
-            (question) => question.id === linkedQuestion.id
-        )
-        : -1;
+                                                                            const isEnd = option.nextNodeId === "__END__";
+                                                                            const isLinked = Boolean(linkedQuestion) || isEnd;
 
-    const linkedQuestionName = linkedQuestion
-        ? linkedQuestion.questionName?.trim() ||
-          `Question ${linkedQuestionIndex + 1}`
-        : "";
+                                                                            const linkedQuestionIndex = linkedQuestion
+                                                                                ? flow.nodes.findIndex(
+                                                                                    (question) => question.id === linkedQuestion.id
+                                                                                )
+                                                                                : -1;
 
-    return (
-        <button
-            key={option.id}
-            type="button"
-            title={
-                linkedQuestion
-                    ? `Linked to: Question ${linkedQuestionIndex + 1} - ${linkedQuestionName}`
-                    : isEnd
-                        ? "Linked to: End / No Next Question"
-                        : ""
-            }
-            onClick={(event) => {
-                if (!linkedQuestion) return;
+                                                                            const linkedQuestionName = linkedQuestion
+                                                                                ? linkedQuestion.questionName?.trim() ||
+                                                                                `Question ${linkedQuestionIndex + 1}`
+                                                                                : "";
 
-                event.stopPropagation();
+                                                                            return (
+                                                                                <button
+                                                                                    key={option.id}
+                                                                                    type="button"
+                                                                                    title={
+                                                                                        linkedQuestion
+                                                                                            ? `Linked to: Question ${linkedQuestionIndex + 1} - ${linkedQuestionName}`
+                                                                                            : isEnd
+                                                                                                ? "Linked to: End / No Next Question"
+                                                                                                : ""
+                                                                                    }
+                                                                                    onClick={(event) => {
+                                                                                        if (!linkedQuestion) return;
 
-                setExpandedNodeId(linkedQuestion.id);
+                                                                                        event.stopPropagation();
 
-                document
-                    .getElementById(`bot-question-${linkedQuestion.id}`)
-                    ?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center",
-                    });
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${
-                isLinked
-                    ? "cursor-pointer border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
-                    : "border-slate-200 bg-white text-emerald-700"
-            }`}
-        >
-            <span>↩</span>
-            {option.title}
-        </button>
-    );
-})}
+                                                                                        setExpandedNodeId(linkedQuestion.id);
+
+                                                                                        document
+                                                                                            .getElementById(`bot-question-${linkedQuestion.id}`)
+                                                                                            ?.scrollIntoView({
+                                                                                                behavior: "smooth",
+                                                                                                block: "center",
+                                                                                            });
+                                                                                    }}
+                                                                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition ${isLinked
+                                                                                        ? "cursor-pointer border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
+                                                                                        : "border-slate-200 bg-white text-emerald-700"
+                                                                                        }`}
+                                                                                >
+                                                                                    <span>↩</span>
+                                                                                    {option.title}
+                                                                                </button>
+                                                                            );
+                                                                        })}
 
 
                                                                     </div>
@@ -1787,7 +1728,7 @@ export default function WhatsAppBotsPage() {
                                                                         </span>
                                                                     </div>
                                                                 )}
-                                                            
+
 
                                                         </div>
                                                     </div>
@@ -1920,6 +1861,7 @@ export default function WhatsAppBotsPage() {
                                                                             <input
                                                                                 className={`${field} min-w-0 flex-1`}
                                                                                 value={option.title}
+                                                                                disabled={index === 0 && Boolean(selectedTemplateId)}
                                                                                 onChange={(event) =>
                                                                                     updateOption(node.id, option.id, {
                                                                                         title: event.target.value,
@@ -1935,7 +1877,8 @@ export default function WhatsAppBotsPage() {
 
                                                                             <button
                                                                                 type="button"
-                                                                                className="shrink-0 rounded-lg p-2 text-red-500 hover:bg-red-50"
+                                                                                disabled={index === 0 && Boolean(selectedTemplateId)}
+                                                                                className="shrink-0 rounded-lg p-2 text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
                                                                                 onClick={() => deleteOption(node.id, option.id)}
                                                                                 title="Remove Option"
                                                                             >
@@ -2263,8 +2206,8 @@ export default function WhatsAppBotsPage() {
                                                                     className={secondary}
                                                                     onClick={() => addOption(node.id)}
                                                                     disabled={
-                                                                        node.type === "buttons" &&
-                                                                        node.options.length >= 3
+                                                                        (index === 0 && Boolean(selectedTemplateId)) ||
+                                                                        (node.type === "buttons" && node.options.length >= 3)
                                                                     }
                                                                 >
                                                                     <Plus size={15} /> Add Option
@@ -2281,6 +2224,8 @@ export default function WhatsAppBotsPage() {
                                                                             <input
                                                                                 className={`${field} min-w-0 flex-1`}
                                                                                 value={option.title}
+                                                                                disabled={index === 0 && Boolean(selectedTemplateId)}
+
                                                                                 onChange={(event) =>
                                                                                     updateOption(node.id, option.id, {
                                                                                         title: event.target.value,
@@ -2296,7 +2241,8 @@ export default function WhatsAppBotsPage() {
 
                                                                             <button
                                                                                 type="button"
-                                                                                className="shrink-0 rounded-lg p-1.5 text-red-500 hover:bg-red-50"
+                                                                                disabled={index === 0 && Boolean(selectedTemplateId)}
+                                                                                className="shrink-0 rounded-lg p-1.5 text-red-500 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-30"
                                                                                 onClick={() => deleteOption(node.id, option.id)}
                                                                                 title="Remove Option"
                                                                             >
