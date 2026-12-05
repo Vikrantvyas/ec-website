@@ -91,6 +91,10 @@ export default function MetaReportPage() {
     const [leadSource, setLeadSource] = useState("");
     const [communityClicked, setCommunityClicked] = useState("");
     const [search, setSearch] = useState("");
+
+    const [activeReportTab, setActiveReportTab] = useState<
+        "filters" | "analytics" | "insights"
+    >("filters");
     useEffect(() => {
         loadLeads();
         const channel = supabase
@@ -125,7 +129,7 @@ export default function MetaReportPage() {
             return;
         }
         setLeads((data || []) as MetaLead[]);
-        
+
         setLoading(false);
     }
     const campaigns = useMemo(
@@ -408,8 +412,8 @@ export default function MetaReportPage() {
         communityClicked,
         search,
     ]);
-    
-                
+
+
     const todayCount = useMemo(() => {
         const today = new Date();
         return filteredLeads.filter((lead) => {
@@ -553,46 +557,107 @@ export default function MetaReportPage() {
                         value={filteredLeads.length}
                     />
                 </div>
-                <MetaReportFilters
-                    dateFrom={dateFrom}
-                    dateTo={dateTo}
-                    campaign={campaign}
-                    adSet={adSet}
-                    ad={ad}
-                    form={form}
-                    platform={platform}
-                    age={age}
-                    education={education}
-                    englishLevel={englishLevel}
-                    demoTime={demoTime}
-                    zoom={zoom}
-                    leadSource={leadSource}
-                    communityClicked={communityClicked}
-                    search={search}
-                    campaigns={campaigns}
-                    adSets={adSets}
-                    ads={ads}
-                    forms={forms}
-                    platforms={platforms}
-                    ages={ages}
-                    educations={educations}
-                    englishLevels={englishLevels}
-                    demoTimes={demoTimes}
-                    zoomOptions={zoomOptions}
-                    leadSources={leadSources}
-                    communityOptions={communityOptions}
-                    onChange={handleFilterChange}
-                    onReset={resetFilters}
-                />
-                
-                <MetaReportCharts leads={filteredLeads} />
-                <MetaReportInsights leads={filteredLeads} />
-                <MetaReportTable
-                    leads={filteredLeads}
-                    totalLeads={leads.length}
-                    loading={loading}
-                    onRefresh={loadLeads}
-                />
+                {/* REPORT TABS */}
+
+<div className="mb-4">
+
+    {/* TAB BUTTONS */}
+    <div className="flex flex-wrap items-center gap-2 border-b border-gray-200">
+
+        <button
+            type="button"
+            onClick={() => setActiveReportTab("filters")}
+            className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeReportTab === "filters"
+                    ? "border-blue-600 text-blue-700 bg-blue-50"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+        >
+            Filters
+        </button>
+
+        <button
+            type="button"
+            onClick={() => setActiveReportTab("analytics")}
+            className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeReportTab === "analytics"
+                    ? "border-blue-600 text-blue-700 bg-blue-50"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+        >
+            Lead Analytics
+        </button>
+
+        <button
+            type="button"
+            onClick={() => setActiveReportTab("insights")}
+            className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeReportTab === "insights"
+                    ? "border-blue-600 text-blue-700 bg-blue-50"
+                    : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+        >
+            Quick Insights
+        </button>
+
+    </div>
+
+    {/* TAB CONTENT */}
+    <div className="mt-4">
+
+        {activeReportTab === "filters" && (
+            <MetaReportFilters
+                dateFrom={dateFrom}
+                dateTo={dateTo}
+                campaign={campaign}
+                adSet={adSet}
+                ad={ad}
+                form={form}
+                platform={platform}
+                age={age}
+                education={education}
+                englishLevel={englishLevel}
+                demoTime={demoTime}
+                zoom={zoom}
+                leadSource={leadSource}
+                communityClicked={communityClicked}
+                search={search}
+                campaigns={campaigns}
+                adSets={adSets}
+                ads={ads}
+                forms={forms}
+                platforms={platforms}
+                ages={ages}
+                educations={educations}
+                englishLevels={englishLevels}
+                demoTimes={demoTimes}
+                zoomOptions={zoomOptions}
+                leadSources={leadSources}
+                communityOptions={communityOptions}
+                onChange={handleFilterChange}
+                onReset={resetFilters}
+            />
+        )}
+
+        {activeReportTab === "analytics" && (
+            <MetaReportCharts leads={filteredLeads} />
+        )}
+
+        {activeReportTab === "insights" && (
+            <MetaReportInsights leads={filteredLeads} />
+        )}
+
+    </div>
+</div>
+
+{/* LEAD LIST - ALWAYS VISIBLE */}
+
+<MetaReportTable
+    leads={filteredLeads}
+    totalLeads={leads.length}
+    loading={loading}
+    onRefresh={loadLeads}
+/>
             </div>
         </div>
     );

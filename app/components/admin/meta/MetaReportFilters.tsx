@@ -97,21 +97,31 @@ export default function MetaReportFilters({
 
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <h2 className="text-base font-semibold text-gray-800">
           Filters
         </h2>
 
-        <button
-          type="button"
-          onClick={onReset}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-        >
-          Reset
-        </button>
+        <div className="ml-auto flex flex-1 items-center justify-end gap-2">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => onChange("search", e.target.value)}
+            placeholder="Search Name / WhatsApp / Meta Lead ID..."
+            className={`${inputClass} max-w-md`}
+          />
+
+          <button
+            type="button"
+            onClick={onReset}
+            className="shrink-0 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Reset
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <label className="mb-1 block text-xs font-medium text-gray-600">
             Date From
@@ -365,19 +375,7 @@ export default function MetaReportFilters({
             {options(communityOptions)}
           </select>
         </div>
-        <div className="sm:col-span-2 lg:col-span-4">
-          <label className="mb-1 block text-xs font-medium text-gray-600">
-            Search Name / WhatsApp / Meta Lead ID
-          </label>
-
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => onChange("search", e.target.value)}
-            placeholder="Search..."
-            className={inputClass}
-          />
-        </div>
+        
       </div>
     </div>
   );
