@@ -6,120 +6,100 @@ import PermissionGuard from "@/app/components/admin/PermissionGuard";
 import LeadTable from "@/app/components/admin/lead/LeadTable";
 
 export default function LeadListPage() {
+  const [leads, setLeads] = useState<any[]>([]);
+  const [metaLeads, setMetaLeads] = useState<any[]>([]);
+  const [receipts, setReceipts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [leadCount, setLeadCount] = useState(0);
 
-const [leads,setLeads] = useState<any[]>([]);
-const [receipts,setReceipts] = useState<any[]>([]);
-const [loading,setLoading] = useState(true);
-const [leadCount,setLeadCount] = useState(0);
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        // LOAD ONLINE LEADS
+        let allLeads: any[] = [];
+        let from = 0;
 
-/* LOAD DATA */
+        while (true) {
+          const { data, error } = await supabase
+            .from("leads")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: true })
+            .range(from, from + 999);
 
-useEffect(()=>{
+          if (error) throw error;
 
-const loadData = async ()=>{
+          allLeads = [...allLeads, ...(data || [])];
 
-/* LOAD LEADS */
+          if (!data || data.length < 1000) break;
+          from += 1000;
+        }
 
-let allLeads:any[] = [];
-let from = 0;
-let to = 999;
-let finished = false;
+        // LOAD META LEADS
+        let allMetaLeads: any[] = [];
+        let metaFrom = 0;
 
-while(!finished){
+        while (true) {
+          const { data, error } = await supabase
+            .from("meta_leads")
+            .select("*")
+            .order("created_time", { ascending: false })
+            .range(metaFrom, metaFrom + 999);
 
-const { data,error } = await supabase
-.from("leads")
-.select("*")
-.order("created_at", { ascending: false })
-.order("id", { ascending: true })
-.range(from, to);
+          if (error) throw error;
 
-if(error){
-console.log(error);
-break;
-}
+          allMetaLeads = [...allMetaLeads, ...(data || [])];
 
-if(data){
-allLeads = [...allLeads,...data];
-}
+          if (!data || data.length < 1000) break;
+          metaFrom += 1000;
+        }
 
-if(!data || data.length < 1000){
-finished = true;
-}
+        // LOAD RECEIPTS
+        let allReceipts: any[] = [];
+        let receiptFrom = 0;
 
-from += 1000;
-to += 1000;
+        while (true) {
+          const { data, error } = await supabase
+            .from("receipts")
+            .select("student_name,amount")
+            .range(receiptFrom, receiptFrom + 999);
 
-}
+          if (error) throw error;
 
-/* LOAD RECEIPTS */
+          allReceipts = [...allReceipts, ...(data || [])];
 
-let allReceipts:any[] = [];
-let rfrom = 0;
-let rto = 999;
-let rfinished = false;
+          if (!data || data.length < 1000) break;
+          receiptFrom += 1000;
+        }
 
-while(!rfinished){
+        setLeads(allLeads);
+        setMetaLeads(allMetaLeads);
+        setReceipts(allReceipts);
+        setLeadCount(allLeads.length + allMetaLeads.length);
+      } catch (error) {
+        console.error("Lead data loading error:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
 
-const { data,error } = await supabase
-.from("receipts")
-.select("student_name,amount")
-.range(rfrom,rto);
+    loadData();
+  }, []);
 
-if(error){
-console.log(error);
-break;
-}
+  if (loading) {
+    return <div className="p-6">Loading Leads...</div>;
+  }
 
-if(data){
-allReceipts = [...allReceipts,...data];
-}
-
-if(!data || data.length < 1000){
-rfinished = true;
-}
-
-rfrom += 1000;
-rto += 1000;
-
-}
-
-setLeads(allLeads);
-setReceipts(allReceipts);
-setLeadCount(allLeads.length);
-
-setLoading(false);
-
-};
-
-loadData();
-
-},[]);
-
-/* LOADING */
-
-if(loading){
-return <div className="p-6">Loading Leads...</div>;
-}
-
-/* UI */
-
-return(
-
-<PermissionGuard page="Lead List">
-
-<div className="w-full px-6 py-0 bg-white">
-
-<LeadTable
-leads={leads}
-receipts={receipts}
-setLeadCount={setLeadCount}
-/>
-
-</div>
-
-</PermissionGuard>
-
-);
-
+  return (
+    <PermissionGuard page="Lead List">
+      <div className="w-full bg-white px-6 py-0">
+        <LeadTable
+          leads={leads}
+          metaLeads={metaLeads}
+          receipts={receipts}
+          setLeadCount={setLeadCount}
+        />
+      </div>
+    </PermissionGuard>
+  );
 }

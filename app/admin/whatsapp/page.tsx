@@ -19,6 +19,7 @@ import PermissionGuard from "@/app/components/admin/PermissionGuard";
 type Source = "leads" | "meta_leads";
 type Contact = {
   id: string;
+  sourceRecordId: string;
   name: string;
   phone: string;
   course: string;
@@ -191,97 +192,85 @@ export default function WhatsAppBulkPage() {
     try {
       const leadKey = "ec_lead_list_selected_leads";
       const metaKey = "ec_meta_report_selected_leads";
+      const unifiedKey = "ec_unified_lead_selected_leads";
 
       const leadSaved = sessionStorage.getItem(leadKey);
       const metaSaved = sessionStorage.getItem(metaKey);
+      const unifiedSaved = sessionStorage.getItem(unifiedKey);
 
-      const saved = leadSaved || metaSaved;
-      if (!saved) return;
+      const parseContacts = (saved: string | null, defaultSource: Source) => {
+        if (!saved) return [];
 
-      const importedSource: Source = leadSaved ? "leads" : "meta_leads";
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed)) return [];
 
-      const parsed: unknown = JSON.parse(saved);
-      if (!Array.isArray(parsed)) return;
-      const rawItems = parsed.filter(
-        (item: any) =>
-          item &&
-          typeof item.id === "string" &&
-          typeof item.phone === "string"
+        return parsed
+          .filter(
+            (item: any) =>
+              item &&
+              item.id !== undefined &&
+              typeof item.phone === "string"
+          )
+          .map((item: any) => {
+            const itemSource: Source =
+              item.source === "leads" || item.source === "meta_leads"
+                ? item.source
+                : defaultSource;
+
+            return {
+              id: `${itemSource}:${item.id}`,
+              sourceRecordId: String(item.id),
+              name:
+                typeof item.name === "string" && item.name
+                  ? item.name
+                  : "Name not available",
+              phone: normalizePhone(item.phone),
+              course:
+                typeof item.course === "string" && item.course
+                  ? item.course
+                  : "—",
+              date: typeof item.date === "string" ? item.date : "",
+              source: itemSource,
+            } as Contact;
+          })
+          .filter((item: Contact) => item.phone.length >= 10);
+      };
+
+      const imported = [
+        ...parseContacts(leadSaved, "leads"),
+        ...parseContacts(metaSaved, "meta_leads"),
+        ...parseContacts(unifiedSaved, "leads"),
+      ];
+
+      const uniqueContacts = Array.from(
+        new Map(imported.map((item) => [item.id, item])).values()
       );
 
-      const phoneStats = {
-        totalRecords: parsed.length,
-        validRecords: rawItems.length,
-        tenDigitNumbers: 0,
-        twelveDigitNumbers: 0,
-        otherLengthNumbers: 0,
-        validIndianMobiles: 0,
-        rejectedNumbers: 0,
-      };
-      const lengthBreakdown: Record<string, number> = {};
-      rawItems.forEach((item: any) => {
-        const digits = getPhoneDigits(item.phone);
-        const key = `${digits.length} digits | starts with ${digits.slice(0, 3) || "blank"}`;
-        lengthBreakdown[key] = (lengthBreakdown[key] || 0) + 1;
-        if (digits.length === 10) {
-          phoneStats.tenDigitNumbers++;
-        } else if (digits.length === 12 && digits.startsWith("91")) {
-          phoneStats.twelveDigitNumbers++;
-        } else {
-          phoneStats.otherLengthNumbers++;
-        }
+      if (uniqueContacts.length > 0) {
+        const sources = Array.from(
+          new Set(uniqueContacts.map((item) => item.source))
+        );
 
-        if (normalizePhone(item.phone)) {
-          phoneStats.validIndianMobiles++;
-        } else {
-          phoneStats.rejectedNumbers++;
-        }
-      });
+        setImportedMetaContacts(uniqueContacts);
+        setContacts(uniqueContacts);
+        setSelectedIds(uniqueContacts.map((item) => item.id));
 
-      console.table(phoneStats);
-      console.table(lengthBreakdown);
-      const imported: Contact[] = parsed
-        .filter(
-          (item: any) =>
-            item &&
-            typeof item.id === "string" &&
-            typeof item.phone === "string"
-        )
-        .map((item: any) => ({
-          id: item.id,
-          name:
-            typeof item.name === "string" && item.name
-              ? item.name
-              : "Name not available",
-          phone: normalizePhone(item.phone),
-          course:
-            typeof item.course === "string" && item.course
-              ? item.course
-              : "—",
-          date:
-            typeof item.date === "string"
-              ? item.date
-              : "",
-          source: importedSource,
-        }))
-        .filter((item) => item.phone.length >= 10);
-
-      if (imported.length) {
-        setImportedMetaContacts(imported);
-        setContacts(imported);
-        setSelectedIds(imported.map((item) => item.id));
-        setSource(importedSource);
+        setSource(
+          sources.length > 1 ? "meta_leads" : sources[0]
+        );
 
         setSuccess(
-          importedSource === "leads"
-            ? `${imported.length} CRM Lead List contact(s) import hue.`
-            : `${imported.length} Meta Ads lead(s) report se select kiye gaye.`
+          `${uniqueContacts.length} selected contact(s) imported. ` +
+          `Online: ${uniqueContacts.filter((item) => item.source === "leads").length}, ` +
+          `Meta: ${uniqueContacts.filter((item) => item.source === "meta_leads").length}`
         );
       }
 
       sessionStorage.removeItem(leadKey);
       sessionStorage.removeItem(metaKey);
-    } catch {
+      sessionStorage.removeItem(unifiedKey);
+    } catch (error) {
+      console.error("Selected contacts import error:", error);
       setError("Selected contacts read nahi ho sake.");
     }
   }, []);
@@ -496,7 +485,7 @@ export default function WhatsAppBulkPage() {
       return {
         phone,
         source_type: contact?.source ?? "manual",
-        source_record_id: contact?.id ?? null,
+        source_record_id: contact?.sourceRecordId ?? contact?.id ?? null,
       };
     });
     if (recipients.length === 0) {
@@ -922,8 +911,8 @@ export default function WhatsAppBulkPage() {
                 )}
               </div>
 
-             <div className="border-b p-4">
-  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+              <div className="border-b p-4">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                     <input
@@ -964,6 +953,7 @@ export default function WhatsAppBulkPage() {
                   <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                     <tr>
                       <th className="w-10 px-4 py-3">Select</th>
+                      <th className="px-4 py-3">Source</th>
                       <th className="px-4 py-3">Contact</th>
                       <th className="px-4 py-3">Mobile</th>
                       <th className="px-4 py-3">Course / Info</th>
@@ -999,6 +989,17 @@ export default function WhatsAppBulkPage() {
                               aria-label={`Select ${contact.name}`}
                             />
                           </td>
+                          <td className="px-4 py-3">
+  <span
+    className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+      contact.source === "meta_leads"
+        ? "bg-purple-100 text-purple-700"
+        : "bg-blue-100 text-blue-700"
+    }`}
+  >
+    {contact.source === "meta_leads" ? "Meta" : "Online"}
+  </span>
+</td>
                           <td className="px-4 py-3 font-medium text-gray-900">
                             {contact.name}
                           </td>

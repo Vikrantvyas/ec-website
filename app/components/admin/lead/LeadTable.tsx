@@ -35,15 +35,35 @@ function getDepartmentGroup(value: any): string {
 }
 export default function LeadTable({
   leads,
+  metaLeads,
   receipts,
   setLeadCount
 }: {
   leads: any[];
+  metaLeads: any[];
   receipts: any[];
   setLeadCount?: (n: number) => void;
 }) {
 
   const [search, setSearch] = useState("");
+  const [sourceFilter, setSourceFilter] = useState<
+
+    "all" | "leads" | "meta_leads"
+  >("all");
+  const [metaFilters, setMetaFilters] = useState({
+    campaign: "",
+    adSet: "",
+    ad: "",
+    form: "",
+    platform: "",
+    age: "",
+    education: "",
+    englishLevel: "",
+    demoTime: "",
+    zoom: "",
+    leadSource: "",
+    communityClicked: ""
+  });
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [excludeEnquiryDate, setExcludeEnquiryDate] = useState(false);
@@ -220,7 +240,7 @@ export default function LeadTable({
 
   useEffect(() => {
     setPage(1);
-  }, [search, filters, fromDate, toDate]);
+  }, [search, filters, fromDate, toDate, sourceFilter, metaFilters]);
 
   /* LOAD BRANCHES */
 
@@ -259,24 +279,54 @@ export default function LeadTable({
 
   });
 
-  /* UNIQUE LEADS */
+  /* COMBINED ONLINE + META LEADS */
 
-  const uniqueLeads = Array.from(
-    new Map(leads.map((l) => [l.id, l])).values()
-  );
+  const onlineLeads = Array.from(
+    new Map(leads.map((lead) => [lead.id, lead])).values()
+  ).map((lead) => ({
+    ...lead,
+    id: `online:${lead.id}`,
+    originalId: lead.id,
+    source: "leads" as const,
+  }));
 
-  /* SEARCH */
+  const combinedMetaLeads = Array.from(
+    new Map(metaLeads.map((lead) => [lead.id, lead])).values()
+  ).map((lead) => ({
+    ...lead,
+    id: `meta:${lead.id}`,
+    originalId: lead.id,
+    source: "meta_leads" as const,
+    student_name: lead.full_name || "",
+    mobile_number: lead.whatsapp_number || "",
+    enquiry_date: lead.created_time
+      ? String(lead.created_time).slice(0, 10)
+      : "",
+    course: lead.form_name || lead.campaign_name || "Meta Lead",
+  }));
+
+  const uniqueLeads = [...onlineLeads, ...combinedMetaLeads];
+
+  /* SOURCE FILTER + SEARCH */
 
   let filtered = uniqueLeads.filter((lead) => {
+    if (sourceFilter !== "all" && lead.source !== sourceFilter) {
+      return false;
+    }
 
-    const name = lead.student_name?.toLowerCase() || "";
-    const mobile = lead.mobile_number || "";
+    const term = search.trim().toLowerCase();
+
+    if (!term) return true;
+
+    const name = String(lead.student_name || "").toLowerCase();
+    const mobile = String(lead.mobile_number || "");
+    const metaLeadId = String(lead.meta_lead_id || "").toLowerCase();
 
     return (
-      name.includes(search.toLowerCase()) ||
-      mobile.includes(search)
+      name.includes(term) ||
+      mobile.includes(term) ||
+      metaLeadId.includes(term)
     );
-
   });
 
   /* FILTERS */
@@ -300,28 +350,144 @@ export default function LeadTable({
 
   if (filters.department) {
     filtered = filtered.filter(
-      l => getDepartmentGroup(l.department) === filters.department
+      (lead) =>
+        lead.source !== "leads" ||
+        getDepartmentGroup(lead.department) === filters.department
     );
   }
 
   if (filters.course) {
     filtered = filtered.filter(
-      l => l.course === filters.course
+      (lead) =>
+        lead.source !== "leads" ||
+        lead.course === filters.course
     );
   }
 
   if (filters.branch) {
     filtered = filtered.filter(
-      l => l.branch_id === filters.branch
+      (lead) =>
+        lead.source !== "leads" ||
+        lead.branch_id === filters.branch
     );
   }
+  /* META-SPECIFIC FILTERS */
 
+  const normalizeMetaValue = (value: any) =>
+    String(value || "")
+      .normalize("NFC")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/_/g, " ")
+      .replace(/\u00A0/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  filtered = filtered.filter((lead) => {
+    if (lead.source !== "meta_leads") return true;
+
+    const checks = [
+      [metaFilters.campaign, lead.campaign_name],
+      [metaFilters.adSet, lead.ad_set_name],
+      [metaFilters.ad, lead.ad_name],
+      [metaFilters.form, lead.form_name],
+      [metaFilters.platform, lead.platform],
+      [metaFilters.age, lead.age],
+      [metaFilters.education, lead.education],
+      [metaFilters.englishLevel, lead.english_level],
+      [metaFilters.zoom, lead.knows_zoom],
+      [metaFilters.leadSource, lead.lead_source]
+    ];
+
+    for (const [selected, actual] of checks) {
+      if (
+        selected &&
+        normalizeMetaValue(selected) !== normalizeMetaValue(actual)
+      ) {
+        return false;
+      }
+    }
+
+    if (metaFilters.demoTime) {
+      const selectedTimes = metaFilters.demoTime.split(",");
+      const actualTime = normalizeMetaValue(lead.demo_class_time);
+
+      if (!selectedTimes.includes(actualTime)) {
+        return false;
+      }
+    }
+
+    if (metaFilters.communityClicked) {
+      const clicked =
+        lead.community_button_clicked === true ? "true" : "false";
+
+      if (clicked !== metaFilters.communityClicked) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+  /* META FILTER DROPDOWN OPTIONS */
+
+  const getMetaOptions = (field: string, source = metaLeads) => {
+    return Array.from(
+      new Set(
+        source
+          .map((lead: any) => normalizeMetaValue(lead[field]))
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b, "hi"));
+  };
+
+  const campaignOptions = getMetaOptions("campaign_name");
+
+  const adSetOptions = getMetaOptions(
+    "ad_set_name",
+    metaFilters.campaign
+      ? metaLeads.filter(
+        (lead: any) =>
+          normalizeMetaValue(lead.campaign_name) ===
+          normalizeMetaValue(metaFilters.campaign)
+      )
+      : metaLeads
+  );
+
+  const adOptions = getMetaOptions(
+    "ad_name",
+    metaLeads.filter((lead: any) => {
+      const campaignMatch =
+        !metaFilters.campaign ||
+        normalizeMetaValue(lead.campaign_name) ===
+        normalizeMetaValue(metaFilters.campaign);
+
+      const adSetMatch =
+        !metaFilters.adSet ||
+        normalizeMetaValue(lead.ad_set_name) ===
+        normalizeMetaValue(metaFilters.adSet);
+
+      return campaignMatch && adSetMatch;
+    })
+  );
+
+  const formOptions = getMetaOptions("form_name");
+  const platformOptions = getMetaOptions("platform");
+  const ageOptions = getMetaOptions("age");
+
+  const educationOptions = getMetaOptions("education").filter(
+    (value) => !/\bschool\b/i.test(value)
+  );
+
+  const englishLevelOptions = getMetaOptions("english_level");
+  const demoTimeOptions = getMetaOptions("demo_class_time");
+  const zoomOptions = getMetaOptions("knows_zoom");
   /* WHATSAPP BOT REPLY FILTER */
 
   if (replyFilterApplied) {
     const replyPhoneSet = new Set(replyLeadPhones);
 
     filtered = filtered.filter((lead) => {
+      if (lead.source !== "leads") return true;
+
       const digits = String(lead.mobile_number || "").replace(/\D/g, "");
       const phone = digits.slice(-10);
 
@@ -352,7 +518,18 @@ export default function LeadTable({
 
   useEffect(() => {
     setLeadCount?.(filtered.length);
-  }, [search, filters, sortField, sortOrder, leads, fromDate, toDate]);
+  }, [
+    search,
+    filters,
+    sortField,
+    sortOrder,
+    leads,
+    metaLeads,
+    fromDate,
+    toDate,
+    sourceFilter,
+    metaFilters
+  ]);
 
   /* PAGINATION */
 
@@ -494,7 +671,6 @@ export default function LeadTable({
   /* SEND SELECTED LEADS TO WHATSAPP */
 
   const handleSendSelectedLeads = () => {
-
     if (selectedIds.length === 0) {
       alert("Pehle kam se kam ek Lead select karein.");
       return;
@@ -503,12 +679,11 @@ export default function LeadTable({
     const selectedLeads = uniqueLeads
       .filter((lead) => selectedIds.includes(lead.id))
       .map((lead) => ({
-        id: lead.id,
+        id: String(lead.originalId),
         name: lead.student_name || "Name not available",
         phone: String(lead.mobile_number || ""),
-        source: "leads" as const
-      }))
-
+        source: lead.source
+      }));
 
     if (selectedLeads.length === 0) {
       alert("Selected Leads mein valid WhatsApp number nahi mila.");
@@ -516,250 +691,245 @@ export default function LeadTable({
     }
 
     try {
-
       sessionStorage.setItem(
-        "ec_lead_list_selected_leads",
+        "ec_unified_lead_selected_leads",
         JSON.stringify(selectedLeads)
       );
 
       window.location.href =
-        "/admin/whatsapp?source=leads&from=lead-list";
-
+        "/admin/whatsapp?source=combined&from=lead-management";
     } catch {
-
       alert("Selected Leads save nahi ho sake. Dobara try karein.");
-
     }
-
   };
   /* APPLY WHATSAPP BOT / TEMPLATE REPLY FILTER */
 
-const handleApplyReplyFilter = async () => {
-  if (!selectedBotId || !selectedQuestionId || !selectedButtonId) {
-    alert("Please select Bot / Template, Question and Button Reply.");
-    return;
-  }
+  const handleApplyReplyFilter = async () => {
+    if (!selectedBotId || !selectedQuestionId || !selectedButtonId) {
+      alert("Please select Bot / Template, Question and Button Reply.");
+      return;
+    }
 
-  setReplyFilterLoading(true);
+    setReplyFilterLoading(true);
 
-  try {
-    const phoneSet = new Set<string>();
-    const batchSize = 1000;
+    try {
+      const phoneSet = new Set<string>();
+      const batchSize = 1000;
 
-    // BOT REPLY FILTER
-    if (selectedSourceType === "bot") {
-      let start = 0;
+      // BOT REPLY FILTER
+      if (selectedSourceType === "bot") {
+        let start = 0;
 
-      while (true) {
-        const { data, error } = await supabase
-          .from("whatsapp_inbound_messages")
-          .select("phone_number")
-          .eq("interactive_reply_id", selectedButtonId)
-          .range(start, start + batchSize - 1);
+        while (true) {
+          const { data, error } = await supabase
+            .from("whatsapp_inbound_messages")
+            .select("phone_number")
+            .eq("interactive_reply_id", selectedButtonId)
+            .range(start, start + batchSize - 1);
 
-        if (error) throw error;
+          if (error) throw error;
 
-        const rows = data || [];
+          const rows = data || [];
 
-        rows.forEach((item: any) => {
-          const digits = String(item.phone_number || "").replace(/\D/g, "");
+          rows.forEach((item: any) => {
+            const digits = String(item.phone_number || "").replace(/\D/g, "");
+            const phone = digits.slice(-10);
+
+            if (phone.length === 10) {
+              phoneSet.add(phone);
+            }
+          });
+
+          if (rows.length < batchSize) break;
+          start += batchSize;
+        }
+      }
+
+      // WHATSAPP TEMPLATE REPLY FILTER
+      else if (selectedSourceType === "template") {
+        if (!selectedTemplate) {
+          throw new Error("Selected WhatsApp template not found.");
+        }
+
+        // NORMALIZE BUTTON TEXT
+        const normalizeButtonText = (value: string) =>
+          String(value || "")
+            .replace(/हॉं/g, "हाँ")
+            .replace(/हां/g, "हाँ")
+            .replace(/\s+/g, "")
+            .replace(/[.,!?।]/g, "")
+            .trim();
+
+        const selectedReplyText = normalizeButtonText(selectedButtonId);
+
+        // LOAD INBOUND BUTTON REPLIES
+        const inboundRows: any[] = [];
+        let start = 0;
+
+        while (true) {
+          const { data, error } = await supabase
+            .from("whatsapp_inbound_messages")
+            .select("phone_number, received_at, message_text, message_type")
+            .eq("message_type", "button")
+            .order("received_at", { ascending: true })
+            .range(start, start + batchSize - 1);
+
+          if (error) throw error;
+
+          const rows = data || [];
+
+          inboundRows.push(
+            ...rows.filter((reply: any) =>
+              selectedButtonId === "ALL"
+                ? true
+                : normalizeButtonText(reply.message_text) === selectedReplyText
+            )
+          );
+
+          if (rows.length < batchSize) break;
+          start += batchSize;
+        }
+
+        // UNIQUE PHONE NUMBERS
+        const phoneNumbers = Array.from(
+          new Set(
+            inboundRows
+              .map((reply: any) => String(reply.phone_number || "").trim())
+              .filter(Boolean)
+          )
+        );
+
+        // FIND CONTACT IDs USING PHONE NUMBER
+        const contactMap = new Map<string, string>();
+
+        for (let i = 0; i < phoneNumbers.length; i += 100) {
+          const phoneChunk = phoneNumbers.slice(i, i + 100);
+
+          const { data, error } = await supabase
+            .from("whatsapp_contacts")
+            .select("id, phone_number")
+            .in("phone_number", phoneChunk);
+
+          if (error) throw error;
+
+          (data || []).forEach((contact: any) => {
+            const digits = String(contact.phone_number || "").replace(/\D/g, "");
+            const phone = digits.slice(-10);
+
+            if (phone.length === 10) {
+              contactMap.set(phone, contact.id);
+            }
+          });
+        }
+
+        // UNIQUE CONTACT IDs
+        const contactIds = Array.from(new Set(
+          inboundRows
+            .map((reply: any) => {
+              const digits = String(reply.phone_number || "").replace(/\D/g, "");
+              return contactMap.get(digits.slice(-10));
+            })
+            .filter(Boolean)
+        ));
+
+        // LOAD OUTBOUND TEMPLATE LOGS USING contact_id
+        const templateLogs: any[] = [];
+
+        for (let i = 0; i < contactIds.length; i += 100) {
+          const contactChunk = contactIds.slice(i, i + 100);
+          let logStart = 0;
+
+          while (true) {
+            const { data, error } = await supabase
+              .from("whatsapp_message_logs")
+              .select("contact_id, message_text, event_at")
+              .eq("direction", "outbound")
+              .eq("message_type", "template")
+              .in("contact_id", contactChunk)
+              .order("event_at", { ascending: true })
+              .range(logStart, logStart + batchSize - 1);
+
+            if (error) throw error;
+
+            const rows = data || [];
+            templateLogs.push(...rows);
+
+            if (rows.length < batchSize) break;
+            logStart += batchSize;
+          }
+        }
+
+        // GROUP TEMPLATE LOGS BY CONTACT
+        const logsByContact = new Map<string, any[]>();
+
+        templateLogs.forEach((log: any) => {
+          if (!logsByContact.has(log.contact_id)) {
+            logsByContact.set(log.contact_id, []);
+          }
+
+          logsByContact.get(log.contact_id)!.push(log);
+        });
+
+        // MATCH CUSTOMER REPLY WITH LATEST TEMPLATE SENT BEFORE REPLY
+        inboundRows.forEach((reply: any) => {
+          const digits = String(reply.phone_number || "").replace(/\D/g, "");
           const phone = digits.slice(-10);
+          const contactId = contactMap.get(phone);
+
+          if (!contactId) return;
+
+          const replyTime = new Date(reply.received_at).getTime();
+
+          if (!Number.isFinite(replyTime)) return;
+
+          const logs = logsByContact.get(contactId) || [];
+
+          let latestLog: any = null;
+
+          logs.forEach((log: any) => {
+            const sentTime = new Date(log.event_at).getTime();
+
+            if (
+              Number.isFinite(sentTime) &&
+              sentTime <= replyTime &&
+              (!latestLog ||
+                sentTime > new Date(latestLog.event_at).getTime())
+            ) {
+              latestLog = log;
+            }
+          });
+
+          if (!latestLog) return;
+
+          const match = String(latestLog.message_text || "").match(
+            /\[Template:\s*([^\]]+)\]/
+          );
+
+          const sentTemplateName = match?.[1]?.trim();
+
+          if (sentTemplateName !== selectedTemplate.template_name) {
+            return;
+          }
 
           if (phone.length === 10) {
             phoneSet.add(phone);
           }
         });
-
-        if (rows.length < batchSize) break;
-        start += batchSize;
       }
+
+      setReplyLeadPhones(Array.from(phoneSet));
+      setReplyFilterApplied(true);
+      setPage(1);
+      setSelectedIds([]);
+      lastSelectedIndexRef.current = null;
+
+    } catch (error) {
+      console.error("Bot / Template reply filter error:", error);
+      alert("Reply filter apply nahi ho paya. Please try again.");
+    } finally {
+      setReplyFilterLoading(false);
     }
-
-    // WHATSAPP TEMPLATE REPLY FILTER
-    else if (selectedSourceType === "template") {
-      if (!selectedTemplate) {
-        throw new Error("Selected WhatsApp template not found.");
-      }
-
-      // NORMALIZE BUTTON TEXT
-      const normalizeButtonText = (value: string) =>
-        String(value || "")
-          .replace(/हॉं/g, "हाँ")
-          .replace(/हां/g, "हाँ")
-          .replace(/\s+/g, "")
-          .replace(/[.,!?।]/g, "")
-          .trim();
-
-      const selectedReplyText = normalizeButtonText(selectedButtonId);
-
-      // LOAD INBOUND BUTTON REPLIES
-      const inboundRows: any[] = [];
-      let start = 0;
-
-      while (true) {
-        const { data, error } = await supabase
-          .from("whatsapp_inbound_messages")
-          .select("phone_number, received_at, message_text, message_type")
-          .eq("message_type", "button")
-          .order("received_at", { ascending: true })
-          .range(start, start + batchSize - 1);
-
-        if (error) throw error;
-
-        const rows = data || [];
-
-        inboundRows.push(
-          ...rows.filter((reply: any) =>
-            selectedButtonId === "ALL"
-              ? true
-              : normalizeButtonText(reply.message_text) === selectedReplyText
-          )
-        );
-
-        if (rows.length < batchSize) break;
-        start += batchSize;
-      }
-
-      // UNIQUE PHONE NUMBERS
-      const phoneNumbers = Array.from(
-        new Set(
-          inboundRows
-            .map((reply: any) => String(reply.phone_number || "").trim())
-            .filter(Boolean)
-        )
-      );
-
-      // FIND CONTACT IDs USING PHONE NUMBER
-      const contactMap = new Map<string, string>();
-
-      for (let i = 0; i < phoneNumbers.length; i += 100) {
-        const phoneChunk = phoneNumbers.slice(i, i + 100);
-
-        const { data, error } = await supabase
-          .from("whatsapp_contacts")
-          .select("id, phone_number")
-          .in("phone_number", phoneChunk);
-
-        if (error) throw error;
-
-        (data || []).forEach((contact: any) => {
-          const digits = String(contact.phone_number || "").replace(/\D/g, "");
-          const phone = digits.slice(-10);
-
-          if (phone.length === 10) {
-            contactMap.set(phone, contact.id);
-          }
-        });
-      }
-
-      // UNIQUE CONTACT IDs
-      const contactIds = Array.from(new Set(
-        inboundRows
-          .map((reply: any) => {
-            const digits = String(reply.phone_number || "").replace(/\D/g, "");
-            return contactMap.get(digits.slice(-10));
-          })
-          .filter(Boolean)
-      ));
-
-      // LOAD OUTBOUND TEMPLATE LOGS USING contact_id
-      const templateLogs: any[] = [];
-
-      for (let i = 0; i < contactIds.length; i += 100) {
-        const contactChunk = contactIds.slice(i, i + 100);
-        let logStart = 0;
-
-        while (true) {
-          const { data, error } = await supabase
-            .from("whatsapp_message_logs")
-            .select("contact_id, message_text, event_at")
-            .eq("direction", "outbound")
-            .eq("message_type", "template")
-            .in("contact_id", contactChunk)
-            .order("event_at", { ascending: true })
-            .range(logStart, logStart + batchSize - 1);
-
-          if (error) throw error;
-
-          const rows = data || [];
-          templateLogs.push(...rows);
-
-          if (rows.length < batchSize) break;
-          logStart += batchSize;
-        }
-      }
-
-      // GROUP TEMPLATE LOGS BY CONTACT
-      const logsByContact = new Map<string, any[]>();
-
-      templateLogs.forEach((log: any) => {
-        if (!logsByContact.has(log.contact_id)) {
-          logsByContact.set(log.contact_id, []);
-        }
-
-        logsByContact.get(log.contact_id)!.push(log);
-      });
-
-      // MATCH CUSTOMER REPLY WITH LATEST TEMPLATE SENT BEFORE REPLY
-      inboundRows.forEach((reply: any) => {
-        const digits = String(reply.phone_number || "").replace(/\D/g, "");
-        const phone = digits.slice(-10);
-        const contactId = contactMap.get(phone);
-
-        if (!contactId) return;
-
-        const replyTime = new Date(reply.received_at).getTime();
-
-        if (!Number.isFinite(replyTime)) return;
-
-        const logs = logsByContact.get(contactId) || [];
-
-        let latestLog: any = null;
-
-        logs.forEach((log: any) => {
-          const sentTime = new Date(log.event_at).getTime();
-
-          if (
-            Number.isFinite(sentTime) &&
-            sentTime <= replyTime &&
-            (!latestLog ||
-              sentTime > new Date(latestLog.event_at).getTime())
-          ) {
-            latestLog = log;
-          }
-        });
-
-        if (!latestLog) return;
-
-        const match = String(latestLog.message_text || "").match(
-          /\[Template:\s*([^\]]+)\]/
-        );
-
-        const sentTemplateName = match?.[1]?.trim();
-
-        if (sentTemplateName !== selectedTemplate.template_name) {
-          return;
-        }
-
-        if (phone.length === 10) {
-          phoneSet.add(phone);
-        }
-      });
-    }
-
-    setReplyLeadPhones(Array.from(phoneSet));
-    setReplyFilterApplied(true);
-    setPage(1);
-    setSelectedIds([]);
-    lastSelectedIndexRef.current = null;
-
-  } catch (error) {
-    console.error("Bot / Template reply filter error:", error);
-    alert("Reply filter apply nahi ho paya. Please try again.");
-  } finally {
-    setReplyFilterLoading(false);
-  }
-};
+  };
   /* ACTIONS */
 
   const handleEdit = (lead: any) => {
@@ -836,7 +1006,21 @@ const handleApplyReplyFilter = async () => {
           >
             Send Msg ({selectedIds.length})
           </button>
-
+          <select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(
+                e.target.value as "all" | "leads" | "meta_leads"
+              );
+              setSelectedIds([]);
+              setPage(1);
+            }}
+            className="px-3 py-1.5 border rounded-md text-sm bg-white"
+          >
+            <option value="all">All Leads</option>
+            <option value="leads">Online Leads</option>
+            <option value="meta_leads">Meta Leads</option>
+          </select>
           <input
             type="text"
             placeholder="Search name or mobile..."
@@ -888,6 +1072,115 @@ const handleApplyReplyFilter = async () => {
         </div>
 
       </div>
+      {/* META LEAD FILTERS UI */}
+
+      {sourceFilter !== "leads" && (
+        <div className="p-3 border rounded-lg bg-blue-50 space-y-3">
+          <div className="flex justify-between items-center">
+            <h3 className="text-sm font-semibold text-gray-800">
+              Meta Lead Filters
+            </h3>
+
+            <button
+              type="button"
+              onClick={() =>
+                setMetaFilters({
+                  campaign: "",
+                  adSet: "",
+                  ad: "",
+                  form: "",
+                  platform: "",
+                  age: "",
+                  education: "",
+                  englishLevel: "",
+                  demoTime: "",
+                  zoom: "",
+                  leadSource: "",
+                  communityClicked: ""
+                })
+              }
+              className="text-xs text-red-600 hover:underline"
+            >
+              Reset Meta Filters
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+
+            {[
+              { key: "campaign", label: "Campaign", options: campaignOptions },
+              { key: "adSet", label: "Ad Set", options: adSetOptions },
+              { key: "ad", label: "Ad", options: adOptions },
+              { key: "form", label: "Form", options: formOptions },
+              { key: "platform", label: "Platform", options: platformOptions },
+              { key: "age", label: "Age", options: ageOptions },
+              { key: "education", label: "Education", options: educationOptions },
+              { key: "englishLevel", label: "English Level", options: englishLevelOptions },
+              { key: "demoTime", label: "Demo Time", options: demoTimeOptions },
+              { key: "zoom", label: "Zoom", options: zoomOptions }
+            ].map((filter: any) => (
+              <select
+                key={filter.key}
+                value={(metaFilters as any)[filter.key]}
+                onChange={(e) =>
+                  setMetaFilters((current) => ({
+                    ...current,
+                    [filter.key]: e.target.value,
+                    ...(filter.key === "campaign"
+                      ? { adSet: "", ad: "" }
+                      : {}),
+                    ...(filter.key === "adSet"
+                      ? { ad: "" }
+                      : {})
+                  }))
+                }
+                className="w-full px-2 py-2 border rounded-md bg-white text-sm"
+              >
+                <option value="">All {filter.label}</option>
+                {filter.options.map((option: string) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            ))}
+
+            <select
+              value={metaFilters.leadSource}
+              onChange={(e) =>
+                setMetaFilters((current) => ({
+                  ...current,
+                  leadSource: e.target.value
+                }))
+              }
+              className="w-full px-2 py-2 border rounded-md bg-white text-sm"
+            >
+              <option value="">All Lead Sources</option>
+              <option value="meta_lead_form">Meta Lead Form</option>
+              <option value="meta_ad">Meta Ad</option>
+              <option value="meta_whatsapp">Meta WhatsApp</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="direct">Direct</option>
+            </select>
+
+            <select
+              value={metaFilters.communityClicked}
+              onChange={(e) =>
+                setMetaFilters((current) => ({
+                  ...current,
+                  communityClicked: e.target.value
+                }))
+              }
+              className="w-full px-2 py-2 border rounded-md bg-white text-sm"
+            >
+              <option value="">Community: All</option>
+              <option value="true">Clicked</option>
+              <option value="false">Not Clicked</option>
+            </select>
+
+          </div>
+        </div>
+      )}
       {/* WHATSAPP BOT / TEMPLATE REPLY FILTER UI */}
 
       <div className="flex flex-wrap items-center gap-2 p-3 border rounded-lg bg-gray-50">
@@ -1149,7 +1442,9 @@ const handleApplyReplyFilter = async () => {
                   className="h-4 w-4"
                 />
               </th>
-
+              <th className="px-4 py-3 text-left text-xs font-semibold">
+                Source
+              </th>
               {columns.branch && (
 
                 <th className="px-4 py-3 text-left text-xs font-semibold">
@@ -1322,7 +1617,17 @@ const handleApplyReplyFilter = async () => {
                     />
 
                   </td>
-
+<td className="px-4 py-3.5">
+  <span
+    className={`px-2 py-1 rounded text-xs font-medium ${
+      lead.source === "meta_leads"
+        ? "bg-blue-100 text-blue-700"
+        : "bg-green-100 text-green-700"
+    }`}
+  >
+    {lead.source === "meta_leads" ? "Meta" : "Online"}
+  </span>
+</td>
                   {columns.branch && (
 
                     <td className="px-4 py-3.5">
