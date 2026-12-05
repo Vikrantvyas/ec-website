@@ -78,50 +78,143 @@ export default function LeadTable({
   });
 
   const [branchList, setBranchList] = useState<any[]>([]);
-  // WHATSAPP BOT REPLY FILTER
+  // WHATSAPP BOT / TEMPLATE REPLY FILTER
   const [botTemplates, setBotTemplates] = useState<any[]>([]);
+  const [whatsappTemplates, setWhatsappTemplates] = useState<any[]>([]);
+
   const [selectedBotId, setSelectedBotId] = useState("");
   const [selectedQuestionId, setSelectedQuestionId] = useState("");
   const [selectedButtonId, setSelectedButtonId] = useState("");
+  const [replyDropdownOpen, setReplyDropdownOpen] = useState(false);
+  // CLOSE REPLY DROPDOWN ON OUTSIDE CLICK
+  useEffect(() => {
+    if (!replyDropdownOpen) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+
+      if (!target.closest(".reply-filter-dropdown")) {
+        setReplyDropdownOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [replyDropdownOpen]);
   const [replyLeadPhones, setReplyLeadPhones] = useState<string[]>([]);
   const [replyFilterApplied, setReplyFilterApplied] = useState(false);
   const [replyFilterLoading, setReplyFilterLoading] = useState(false);
-  // SELECTED BOT FLOW
+
+  // SELECTED SOURCE
+  const selectedSourceType = selectedBotId.startsWith("template:")
+    ? "template"
+    : selectedBotId.startsWith("bot:")
+      ? "bot"
+      : "";
+
   const selectedBot = botTemplates.find(
-    (bot) => bot.id === selectedBotId
+    (bot) => `bot:${bot.id}` === selectedBotId
   );
 
+  const selectedTemplate = whatsappTemplates.find(
+    (template) => `template:${template.id}` === selectedBotId
+  );
+
+  // BOT QUESTIONS
   const botNodes = selectedBot?.flow?.nodes || [];
 
-  const selectedQuestion = botNodes.find(
-    (node: any) => node.id === selectedQuestionId
-  );
-
-  const questionOptions = botNodes.filter(
+  const botQuestionOptions = botNodes.filter(
     (node: any) =>
       ["buttons", "list"].includes(node.type) &&
       Array.isArray(node.options) &&
       node.options.length > 0
   );
-  // SELECTED QUESTION BUTTONS
-  const buttonOptions = selectedQuestion?.options || [];
-  // LOAD BOT TEMPLATES
-  useEffect(() => {
-    const loadBotTemplates = async () => {
-      const { data, error } = await supabase
-        .from("whatsapp_bot_templates")
-        .select("id, name, flow")
-        .order("name");
 
-      if (error) {
-        console.error("Bot templates loading error:", error);
-        return;
+  // TEMPLATE BODY QUESTION
+  const templateBody = selectedTemplate?.components?.find(
+    (component: any) => component.type === "BODY"
+  )?.text || "";
+
+  const templateQuestionOptions = selectedTemplate
+    ? [
+      {
+        id: "template-body",
+        questionName: "Template Body",
+        question: templateBody
+      }
+    ]
+    : [];
+
+  const questionOptions =
+    selectedSourceType === "template"
+      ? templateQuestionOptions
+      : botQuestionOptions;
+
+  // SELECTED QUESTION
+  const selectedQuestion =
+    selectedSourceType === "template"
+      ? selectedQuestionId === "template-body"
+        ? { id: "template-body" }
+        : null
+      : botNodes.find(
+        (node: any) => node.id === selectedQuestionId
+      );
+
+  // BUTTON OPTIONS
+  const botButtonOptions = selectedQuestion?.options || [];
+
+  const templateButtonOptions =
+    selectedTemplate?.components
+      ?.filter((component: any) => component.type === "BUTTONS")
+      .flatMap((component: any) =>
+        (component.buttons || [])
+          .filter((button: any) => button.type === "QUICK_REPLY")
+          .map((button: any) => ({
+            id: button.text,
+            title: button.text
+          }))
+      ) || [];
+
+  const buttonOptions =
+    selectedSourceType === "template"
+      ? templateButtonOptions
+      : botButtonOptions;
+
+  // LOAD BOTS AND WHATSAPP TEMPLATES
+  useEffect(() => {
+    const loadReplyFilterOptions = async () => {
+      const [botsResult, templatesResult] = await Promise.all([
+        supabase
+          .from("whatsapp_bot_templates")
+          .select("id, name, flow, source_template_id")
+          .order("name"),
+
+        supabase
+          .from("whatsapp_templates")
+          .select("id, template_name, status, components")
+          .order("template_name")
+      ]);
+
+      if (botsResult.error) {
+        console.error("Bot templates loading error:", botsResult.error);
+      } else {
+        setBotTemplates(botsResult.data || []);
       }
 
-      setBotTemplates(data || []);
+      if (templatesResult.error) {
+        console.error(
+          "WhatsApp templates loading error:",
+          templatesResult.error
+        );
+      } else {
+        setWhatsappTemplates(templatesResult.data || []);
+      }
     };
 
-    loadBotTemplates();
+    loadReplyFilterOptions();
   }, []);
   /* RESET PAGE */
 
@@ -439,19 +532,22 @@ export default function LeadTable({
     }
 
   };
-  /* APPLY WHATSAPP BOT REPLY FILTER */
+  /* APPLY WHATSAPP BOT / TEMPLATE REPLY FILTER */
 
-  const handleApplyReplyFilter = async () => {
-    if (!selectedBotId || !selectedQuestionId || !selectedButtonId) {
-      alert("Please select Bot, Question and Button Reply.");
-      return;
-    }
+const handleApplyReplyFilter = async () => {
+  if (!selectedBotId || !selectedQuestionId || !selectedButtonId) {
+    alert("Please select Bot / Template, Question and Button Reply.");
+    return;
+  }
 
-    setReplyFilterLoading(true);
+  setReplyFilterLoading(true);
 
-    try {
-      const phoneSet = new Set<string>();
-      const batchSize = 1000;
+  try {
+    const phoneSet = new Set<string>();
+    const batchSize = 1000;
+
+    // BOT REPLY FILTER
+    if (selectedSourceType === "bot") {
       let start = 0;
 
       while (true) {
@@ -475,23 +571,195 @@ export default function LeadTable({
         });
 
         if (rows.length < batchSize) break;
+        start += batchSize;
+      }
+    }
 
+    // WHATSAPP TEMPLATE REPLY FILTER
+    else if (selectedSourceType === "template") {
+      if (!selectedTemplate) {
+        throw new Error("Selected WhatsApp template not found.");
+      }
+
+      // NORMALIZE BUTTON TEXT
+      const normalizeButtonText = (value: string) =>
+        String(value || "")
+          .replace(/हॉं/g, "हाँ")
+          .replace(/हां/g, "हाँ")
+          .replace(/\s+/g, "")
+          .replace(/[.,!?।]/g, "")
+          .trim();
+
+      const selectedReplyText = normalizeButtonText(selectedButtonId);
+
+      // LOAD INBOUND BUTTON REPLIES
+      const inboundRows: any[] = [];
+      let start = 0;
+
+      while (true) {
+        const { data, error } = await supabase
+          .from("whatsapp_inbound_messages")
+          .select("phone_number, received_at, message_text, message_type")
+          .eq("message_type", "button")
+          .order("received_at", { ascending: true })
+          .range(start, start + batchSize - 1);
+
+        if (error) throw error;
+
+        const rows = data || [];
+
+        inboundRows.push(
+          ...rows.filter((reply: any) =>
+            selectedButtonId === "ALL"
+              ? true
+              : normalizeButtonText(reply.message_text) === selectedReplyText
+          )
+        );
+
+        if (rows.length < batchSize) break;
         start += batchSize;
       }
 
-      setReplyLeadPhones(Array.from(phoneSet));
-      setReplyFilterApplied(true);
-      setPage(1);
-      setSelectedIds([]);
-      lastSelectedIndexRef.current = null;
+      // UNIQUE PHONE NUMBERS
+      const phoneNumbers = Array.from(
+        new Set(
+          inboundRows
+            .map((reply: any) => String(reply.phone_number || "").trim())
+            .filter(Boolean)
+        )
+      );
 
-    } catch (error) {
-      console.error("Bot reply filter error:", error);
-      alert("Bot reply filter apply nahi ho paya. Please try again.");
-    } finally {
-      setReplyFilterLoading(false);
+      // FIND CONTACT IDs USING PHONE NUMBER
+      const contactMap = new Map<string, string>();
+
+      for (let i = 0; i < phoneNumbers.length; i += 100) {
+        const phoneChunk = phoneNumbers.slice(i, i + 100);
+
+        const { data, error } = await supabase
+          .from("whatsapp_contacts")
+          .select("id, phone_number")
+          .in("phone_number", phoneChunk);
+
+        if (error) throw error;
+
+        (data || []).forEach((contact: any) => {
+          const digits = String(contact.phone_number || "").replace(/\D/g, "");
+          const phone = digits.slice(-10);
+
+          if (phone.length === 10) {
+            contactMap.set(phone, contact.id);
+          }
+        });
+      }
+
+      // UNIQUE CONTACT IDs
+      const contactIds = Array.from(new Set(
+        inboundRows
+          .map((reply: any) => {
+            const digits = String(reply.phone_number || "").replace(/\D/g, "");
+            return contactMap.get(digits.slice(-10));
+          })
+          .filter(Boolean)
+      ));
+
+      // LOAD OUTBOUND TEMPLATE LOGS USING contact_id
+      const templateLogs: any[] = [];
+
+      for (let i = 0; i < contactIds.length; i += 100) {
+        const contactChunk = contactIds.slice(i, i + 100);
+        let logStart = 0;
+
+        while (true) {
+          const { data, error } = await supabase
+            .from("whatsapp_message_logs")
+            .select("contact_id, message_text, event_at")
+            .eq("direction", "outbound")
+            .eq("message_type", "template")
+            .in("contact_id", contactChunk)
+            .order("event_at", { ascending: true })
+            .range(logStart, logStart + batchSize - 1);
+
+          if (error) throw error;
+
+          const rows = data || [];
+          templateLogs.push(...rows);
+
+          if (rows.length < batchSize) break;
+          logStart += batchSize;
+        }
+      }
+
+      // GROUP TEMPLATE LOGS BY CONTACT
+      const logsByContact = new Map<string, any[]>();
+
+      templateLogs.forEach((log: any) => {
+        if (!logsByContact.has(log.contact_id)) {
+          logsByContact.set(log.contact_id, []);
+        }
+
+        logsByContact.get(log.contact_id)!.push(log);
+      });
+
+      // MATCH CUSTOMER REPLY WITH LATEST TEMPLATE SENT BEFORE REPLY
+      inboundRows.forEach((reply: any) => {
+        const digits = String(reply.phone_number || "").replace(/\D/g, "");
+        const phone = digits.slice(-10);
+        const contactId = contactMap.get(phone);
+
+        if (!contactId) return;
+
+        const replyTime = new Date(reply.received_at).getTime();
+
+        if (!Number.isFinite(replyTime)) return;
+
+        const logs = logsByContact.get(contactId) || [];
+
+        let latestLog: any = null;
+
+        logs.forEach((log: any) => {
+          const sentTime = new Date(log.event_at).getTime();
+
+          if (
+            Number.isFinite(sentTime) &&
+            sentTime <= replyTime &&
+            (!latestLog ||
+              sentTime > new Date(latestLog.event_at).getTime())
+          ) {
+            latestLog = log;
+          }
+        });
+
+        if (!latestLog) return;
+
+        const match = String(latestLog.message_text || "").match(
+          /\[Template:\s*([^\]]+)\]/
+        );
+
+        const sentTemplateName = match?.[1]?.trim();
+
+        if (sentTemplateName !== selectedTemplate.template_name) {
+          return;
+        }
+
+        if (phone.length === 10) {
+          phoneSet.add(phone);
+        }
+      });
     }
-  };
+
+    setReplyLeadPhones(Array.from(phoneSet));
+    setReplyFilterApplied(true);
+    setPage(1);
+    setSelectedIds([]);
+    lastSelectedIndexRef.current = null;
+
+  } catch (error) {
+    console.error("Bot / Template reply filter error:", error);
+    alert("Reply filter apply nahi ho paya. Please try again.");
+  } finally {
+    setReplyFilterLoading(false);
+  }
+};
   /* ACTIONS */
 
   const handleEdit = (lead: any) => {
@@ -620,56 +888,207 @@ export default function LeadTable({
         </div>
 
       </div>
-      {/* WHATSAPP BOT REPLY FILTER UI */}
+      {/* WHATSAPP BOT / TEMPLATE REPLY FILTER UI */}
 
       <div className="flex flex-wrap items-center gap-2 p-3 border rounded-lg bg-gray-50">
 
-        <select
-          value={selectedBotId}
-          onChange={(e) => {
-            setSelectedBotId(e.target.value);
-            setSelectedQuestionId("");
-            setSelectedButtonId("");
-          }}
-          className="px-3 py-2 border rounded-md text-sm min-w-[180px]"
-        >
-          <option value="">Select Bot / Template</option>
-         {botTemplates.map((bot: any) => {
-  const firstQuestion = bot.flow?.nodes?.[0]?.question?.trim();
+        {/* CUSTOM BOT / TEMPLATE DROPDOWN */}
+        <div className="relative flex-1 min-w-[280px] reply-filter-dropdown">
 
-  return (
-    <option key={bot.id} value={bot.id}>
-      {firstQuestion || bot.name}
-    </option>
-  );
-})}
-        </select>
+          <button
+            type="button"
+            onClick={() => setReplyDropdownOpen((open) => !open)}
+            className="w-full px-3 py-2 border rounded-md bg-white text-sm text-left flex items-center justify-between gap-2"
+          >
+            <span className="truncate">
+              {selectedTemplate
+                ? selectedTemplate.template_name
+                : selectedBot
+                  ? selectedBot.flow?.nodes?.[0]?.question?.trim() || selectedBot.name
+                  : "Select Bot / Template"}
+            </span>
 
-        <select
-          value={selectedQuestionId}
-          onChange={(e) => {
-            setSelectedQuestionId(e.target.value);
-            setSelectedButtonId("");
-          }}
-          disabled={!selectedBotId}
-          className="px-3 py-2 border rounded-md text-sm min-w-[200px] disabled:bg-gray-100"
-        >
-          <option value="">Select Question</option>
-          {questionOptions.map((node: any) => (
-            <option key={node.id} value={node.id}>
-              {node.questionName || node.question || node.id}
-            </option>
-          ))}
-        </select>
+            <span className="text-gray-500 shrink-0">
+              {replyDropdownOpen ? "▲" : "▼"}
+            </span>
+          </button>
 
+          {replyDropdownOpen && (
+            <div className="absolute left-0 top-full mt-1 w-full min-w-[420px] max-h-[420px] overflow-y-auto bg-white border rounded-md shadow-xl z-50">
+
+              {/* TEMPLATES HEADING */}
+              <div className="px-3 py-2 bg-gray-100 text-xs font-bold text-gray-700 sticky top-0">
+                Templates
+              </div>
+
+              {whatsappTemplates.map((template: any) => {
+                const linkedBots = botTemplates.filter(
+                  (bot: any) => bot.source_template_id === template.id
+                );
+
+                return (
+                  <button
+                    type="button"
+                    key={`template:${template.id}`}
+                    onClick={() => {
+                      setSelectedBotId(`template:${template.id}`);
+                      setSelectedQuestionId("template-body");
+                      setSelectedButtonId("");
+                      setReplyDropdownOpen(false);
+                    }}
+                    className={`w-full px-3 py-2 text-left border-b hover:bg-blue-50 ${selectedBotId === `template:${template.id}`
+                      ? "bg-blue-50"
+                      : ""
+                      }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+
+                      {/* TEMPLATE NAME */}
+                      {/* TEMPLATE NAME */}
+                      <span className="text-sm font-semibold text-gray-800">
+                        {template.template_name}
+                      </span>
+
+                      {/* TEMPLATE FIRST QUESTION */}
+                      {(() => {
+                        const fullQuestion =
+                          template.components?.find(
+                            (component: any) => component.type === "BODY"
+                          )?.text?.trim() || "";
+
+                        const shortQuestion =
+                          fullQuestion.split(/\s+/).slice(0, 8).join(" ");
+
+                        return fullQuestion ? (
+                          <span
+                            title={fullQuestion}
+                            className="text-xs text-blue-700 cursor-help"
+                          >
+                            {shortQuestion}
+                            {fullQuestion.split(/\s+/).length > 8 ? "..." : ""}
+                          </span>
+                        ) : null;
+                      })()}
+
+                      {/* LINKED BOT QUESTIONS */}
+                      {linkedBots.map((bot: any) => {
+                        const fullQuestion =
+                          bot.flow?.nodes?.[0]?.question?.trim() || bot.name;
+
+                        const shortQuestion =
+                          fullQuestion.split(/\s+/).slice(0, 8).join(" ");
+
+                        return (
+                          <span
+                            key={bot.id}
+                            className="inline-flex items-center gap-2 text-xs text-green-700"
+                          >
+                            <span className="font-bold text-green-600">
+                              ➜
+                            </span>
+
+                            <span
+                              title={fullQuestion}
+                              className="cursor-help"
+                            >
+                              {shortQuestion}
+                              {fullQuestion.split(/\s+/).length > 8 ? "..." : ""}
+                            </span>
+                          </span>
+                        );
+                      })}
+
+                    </div>
+                  </button>
+                );
+              })}
+
+              {whatsappTemplates.length === 0 && (
+                <div className="px-3 py-3 text-sm text-gray-500">
+                  No WhatsApp Templates found.
+                </div>
+              )}
+
+              {/* INDEPENDENT BOTS */}
+              <div className="px-3 py-2 bg-gray-100 text-xs font-bold text-gray-700 sticky top-0">
+                Independent Bots
+              </div>
+
+              {botTemplates
+                .filter(
+                  (bot: any) =>
+                    !whatsappTemplates.some(
+                      (template: any) => template.id === bot.source_template_id
+                    )
+                )
+                .map((bot: any) => {
+                  const fullQuestion =
+                    bot.flow?.nodes?.[0]?.question?.trim() || bot.name;
+
+                  const shortQuestion =
+                    fullQuestion.split(/\s+/).slice(0, 7).join(" ");
+
+                  return (
+                    <button
+                      type="button"
+                      key={`bot:${bot.id}`}
+                      onClick={() => {
+                        setSelectedBotId(`bot:${bot.id}`);
+                        setSelectedQuestionId("");
+                        setSelectedButtonId("");
+                        setReplyDropdownOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-sm border-b hover:bg-blue-50 ${selectedBotId === `bot:${bot.id}`
+                        ? "bg-blue-50"
+                        : ""
+                        }`}
+                    >
+                      <span title={fullQuestion}>
+                        {shortQuestion}
+                        {fullQuestion.split(/\s+/).length > 7 ? "..." : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+
+            </div>
+          )}
+        </div>
+
+        {/* SELECT QUESTION - ONLY FOR BOT */}
+        {selectedSourceType === "bot" && (
+          <select
+            value={selectedQuestionId}
+            onChange={(e) => {
+              setSelectedQuestionId(e.target.value);
+              setSelectedButtonId("");
+            }}
+            className="px-3 py-2 border rounded-md text-sm min-w-[200px]"
+          >
+            <option value="">Select Question</option>
+
+            {questionOptions.map((node: any) => (
+              <option key={node.id} value={node.id}>
+                {node.questionName || node.question || node.id}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {/* SELECT BUTTON REPLY */}
         <select
           value={selectedButtonId}
           onChange={(e) => setSelectedButtonId(e.target.value)}
-          disabled={!selectedQuestionId}
+          disabled={
+            selectedSourceType === "template"
+              ? !selectedTemplate
+              : !selectedQuestionId
+          }
           className="px-3 py-2 border rounded-md text-sm min-w-[180px] disabled:bg-gray-100"
         >
           <option value="">Select Button Reply</option>
           <option value="ALL">All</option>
+
           {buttonOptions.map((option: any) => (
             <option key={option.id} value={option.id}>
               {option.title}
@@ -677,6 +1096,7 @@ export default function LeadTable({
           ))}
         </select>
 
+        {/* APPLY FILTER */}
         <button
           onClick={handleApplyReplyFilter}
           disabled={replyFilterLoading}
@@ -685,11 +1105,13 @@ export default function LeadTable({
           {replyFilterLoading ? "Applying..." : "Apply Filter"}
         </button>
 
+        {/* CLEAR FILTER */}
         <button
           onClick={() => {
             setSelectedBotId("");
             setSelectedQuestionId("");
             setSelectedButtonId("");
+            setReplyDropdownOpen(false);
             setReplyLeadPhones([]);
             setReplyFilterApplied(false);
             setSelectedIds([]);
