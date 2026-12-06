@@ -126,6 +126,7 @@ export default function LeadTable({
   }, [replyDropdownOpen]);
   const [replyLeadPhones, setReplyLeadPhones] = useState<string[]>([]);
   const [replyFilterApplied, setReplyFilterApplied] = useState(false);
+  const [replyFilterMode, setReplyFilterMode] = useState<"include" | "exclude">("include");
   const [replyFilterLoading, setReplyFilterLoading] = useState(false);
 
   // SELECTED SOURCE
@@ -487,14 +488,17 @@ export default function LeadTable({
   const zoomOptions = getMetaOptions("knows_zoom");
   /* WHATSAPP BOT REPLY FILTER */
 
-   if (replyFilterApplied) {
+  if (replyFilterApplied) {
     const replyPhoneSet = new Set(replyLeadPhones);
 
     filtered = filtered.filter((lead) => {
       const digits = String(lead.mobile_number || "").replace(/\D/g, "");
       const phone = digits.slice(-10);
+      const isMatching = phone.length === 10 && replyPhoneSet.has(phone);
 
-      return phone.length === 10 && replyPhoneSet.has(phone);
+      return replyFilterMode === "include"
+        ? isMatching
+        : !isMatching;
     });
   }
 
@@ -1391,7 +1395,16 @@ export default function LeadTable({
             </option>
           ))}
         </select>
-
+        <select
+          value={replyFilterMode}
+          onChange={(e) =>
+            setReplyFilterMode(e.target.value as "include" | "exclude")
+          }
+          className="px-3 py-2 border rounded-md text-sm bg-white"
+        >
+          <option value="include">Include Matching</option>
+          <option value="exclude">Exclude Matching</option>
+        </select>
         {/* APPLY FILTER */}
         <button
           onClick={handleApplyReplyFilter}
@@ -1410,6 +1423,7 @@ export default function LeadTable({
             setReplyDropdownOpen(false);
             setReplyLeadPhones([]);
             setReplyFilterApplied(false);
+            setReplyFilterMode("include");
             setSelectedIds([]);
             setPage(1);
             lastSelectedIndexRef.current = null;
