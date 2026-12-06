@@ -124,9 +124,16 @@ export default function LeadTable({
       document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, [replyDropdownOpen]);
-  const [replyLeadPhones, setReplyLeadPhones] = useState<string[]>([]);
+  const [replyRules, setReplyRules] = useState<
+    {
+      id: number;
+      label: string;
+      mode: "include" | "exclude";
+      phones: string[];
+    }[]
+  >([]);
   const [replyFilterApplied, setReplyFilterApplied] = useState(false);
-  const [replyFilterMode, setReplyFilterMode] = useState<"include" | "exclude">("include");
+  const [replyFilterMode, setReplyFilterMode] = useState<"include" | "exclude">("exclude");
   const [replyFilterLoading, setReplyFilterLoading] = useState(false);
 
   // SELECTED SOURCE
@@ -488,17 +495,23 @@ export default function LeadTable({
   const zoomOptions = getMetaOptions("knows_zoom");
   /* WHATSAPP BOT REPLY FILTER */
 
-  if (replyFilterApplied) {
-    const replyPhoneSet = new Set(replyLeadPhones);
+  if (replyFilterApplied && replyRules.length > 0) {
+    const includeRules = replyRules.filter((rule) => rule.mode === "include");
+    const excludeRules = replyRules.filter((rule) => rule.mode === "exclude");
 
     filtered = filtered.filter((lead) => {
       const digits = String(lead.mobile_number || "").replace(/\D/g, "");
       const phone = digits.slice(-10);
-      const isMatching = phone.length === 10 && replyPhoneSet.has(phone);
 
-      return replyFilterMode === "include"
-        ? isMatching
-        : !isMatching;
+      const matchesInclude =
+        includeRules.length === 0 ||
+        includeRules.some((rule) => rule.phones.includes(phone));
+
+      const matchesExclude = excludeRules.some((rule) =>
+        rule.phones.includes(phone)
+      );
+
+      return phone.length === 10 && matchesInclude && !matchesExclude;
     });
   }
 
@@ -924,12 +937,29 @@ export default function LeadTable({
         });
       }
 
-      setReplyLeadPhones(Array.from(phoneSet));
+      const ruleLabel = `${selectedTemplate?.template_name || selectedBot?.name || "WhatsApp"
+        } → ${selectedButtonId === "ALL" ? "All Replies" : selectedButtonId
+        }`;
+
+      setReplyRules((current) => [
+        ...current,
+        {
+          id: Date.now(),
+          label: ruleLabel,
+          mode: replyFilterMode,
+          phones: Array.from(phoneSet),
+        },
+      ]);
+
       setReplyFilterApplied(true);
       setPage(1);
       setSelectedIds([]);
       lastSelectedIndexRef.current = null;
 
+      setSelectedBotId("");
+      setSelectedQuestionId("");
+      setSelectedButtonId("");
+      setReplyFilterMode("exclude");
     } catch (error) {
       console.error("Bot / Template reply filter error:", error);
       alert("Reply filter apply nahi ho paya. Please try again.");
@@ -1405,13 +1435,57 @@ export default function LeadTable({
           <option value="include">Include Matching</option>
           <option value="exclude">Exclude Matching</option>
         </select>
+        {replyRules.length > 0 && (
+          <div className="w-full border rounded-md bg-white p-3 space-y-2">
+            <div className="font-semibold text-sm text-gray-700">
+              Applied Reply Rules ({replyRules.length})
+            </div>
+
+            {replyRules.map((rule, index) => (
+              <div
+                key={rule.id}
+                className="flex flex-wrap items-center justify-between gap-2 border-b last:border-b-0 py-2"
+              >
+                <div className="text-sm">
+                  <span className="font-medium">Rule {index + 1}:</span>{" "}
+                  {rule.label}
+                  <span
+                    className={`ml-2 text-xs font-semibold ${rule.mode === "exclude"
+                        ? "text-red-600"
+                        : "text-green-600"
+                      }`}
+                  >
+                    {rule.mode === "exclude" ? "EXCLUDE" : "INCLUDE"}
+                  </span>
+                  <span className="ml-2 text-xs text-gray-500">
+                    {rule.phones.length} contacts
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyRules((current) =>
+                      current.filter((item) => item.id !== rule.id)
+                    );
+                    setSelectedIds([]);
+                    setPage(1);
+                  }}
+                  className="text-xs text-red-600 hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {/* APPLY FILTER */}
         <button
           onClick={handleApplyReplyFilter}
           disabled={replyFilterLoading}
           className="px-4 py-2 rounded-md text-sm bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
         >
-          {replyFilterLoading ? "Applying..." : "Apply Filter"}
+          {replyFilterLoading ? "Adding..." : "Add Rule"}
         </button>
 
         {/* CLEAR FILTER */}
@@ -1421,7 +1495,7 @@ export default function LeadTable({
             setSelectedQuestionId("");
             setSelectedButtonId("");
             setReplyDropdownOpen(false);
-            setReplyLeadPhones([]);
+            setReplyRules([]);
             setReplyFilterApplied(false);
             setReplyFilterMode("include");
             setSelectedIds([]);
@@ -1435,7 +1509,7 @@ export default function LeadTable({
 
         {replyFilterApplied && (
           <span className="text-sm font-medium text-green-700">
-            Matching Leads: {filtered.length}
+            Filtered Leads: {filtered.length}
           </span>
         )}
 
