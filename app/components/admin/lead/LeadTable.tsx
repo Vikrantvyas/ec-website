@@ -371,6 +371,9 @@ export default function LeadTable({
         lead.branch_id === filters.branch
     );
   }
+  const hasActiveMetaFilters = Object.values(metaFilters).some(
+    (value) => Boolean(value)
+  );
   /* META-SPECIFIC FILTERS */
 
   const normalizeMetaValue = (value: any) =>
@@ -383,7 +386,9 @@ export default function LeadTable({
       .trim();
 
   filtered = filtered.filter((lead) => {
-    if (lead.source !== "meta_leads") return true;
+    if (lead.source !== "meta_leads") {
+      return sourceFilter === "leads" || !hasActiveMetaFilters;
+    }
 
     const checks = [
       [metaFilters.campaign, lead.campaign_name],
@@ -482,12 +487,10 @@ export default function LeadTable({
   const zoomOptions = getMetaOptions("knows_zoom");
   /* WHATSAPP BOT REPLY FILTER */
 
-  if (replyFilterApplied) {
+   if (replyFilterApplied) {
     const replyPhoneSet = new Set(replyLeadPhones);
 
     filtered = filtered.filter((lead) => {
-      if (lead.source !== "leads") return true;
-
       const digits = String(lead.mobile_number || "").replace(/\D/g, "");
       const phone = digits.slice(-10);
 
@@ -1617,17 +1620,16 @@ export default function LeadTable({
                     />
 
                   </td>
-<td className="px-4 py-3.5">
-  <span
-    className={`px-2 py-1 rounded text-xs font-medium ${
-      lead.source === "meta_leads"
-        ? "bg-blue-100 text-blue-700"
-        : "bg-green-100 text-green-700"
-    }`}
-  >
-    {lead.source === "meta_leads" ? "Meta" : "Online"}
-  </span>
-</td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={`px-2 py-1 rounded text-xs font-medium ${lead.source === "meta_leads"
+                        ? "bg-blue-100 text-blue-700"
+                        : "bg-green-100 text-green-700"
+                        }`}
+                    >
+                      {lead.source === "meta_leads" ? "Meta" : "Online"}
+                    </span>
+                  </td>
                   {columns.branch && (
 
                     <td className="px-4 py-3.5">
