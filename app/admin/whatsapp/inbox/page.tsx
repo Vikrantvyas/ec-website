@@ -226,9 +226,10 @@ export default function WhatsAppInboxPage() {
     const [formSubmittedPhones, setFormSubmittedPhones] = useState<string[]>([]);
     const [inbound, setInbound] = useState<InboundMessage[]>([]);
     const [logs, setLogs] = useState<MessageLog[]>([]);
+
     const [incomingMessagePile, setIncomingMessagePile] = useState<
-    InboundMessage[]
->([]);
+        InboundMessage[]
+    >([]);
     // Current page session mein dismissed notifications ko dobara show nahi karna.
     const dismissedNotificationIdsRef = useRef<Set<string>>(new Set());
     const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
@@ -993,9 +994,32 @@ export default function WhatsAppInboxPage() {
         }
     }, []);
 
-    // Initial load + Supabase Realtime subscriptions.
+
+    // Initial load + direct Realtime message updates.
     useEffect(() => {
         let active = true;
+        let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const scheduleInboxRefresh = () => {
+            if (!active) return;
+
+            if (refreshTimer) {
+                clearTimeout(refreshTimer);
+            }
+
+            refreshTimer = setTimeout(() => {
+                refreshTimer = null;
+
+                if (!active) return;
+
+                if (loadInboxInFlightRef.current) {
+                    scheduleInboxRefresh();
+                    return;
+                }
+
+                void loadInbox(false);
+            }, 600);
+        };
 
         void loadInbox(true);
 
@@ -1008,8 +1032,38 @@ export default function WhatsAppInboxPage() {
                     schema: "public",
                     table: "whatsapp_inbound_messages",
                 },
-                () => {
-                    if (active) void loadInbox(false);
+                (payload) => {
+                    if (!active) return;
+
+                    if (payload.eventType === "DELETE") {
+                        const deletedId = String(payload.old.id ?? "");
+
+                        if (deletedId) {
+                            setInbound((current) =>
+                                current.filter((message) => message.id !== deletedId)
+                            );
+                        }
+
+                        return;
+                    }
+
+                    const message = payload.new as InboundMessage;
+
+                    if (!message?.id) return;
+
+                    setInbound((current) => {
+                        const exists = current.some(
+                            (item) => item.id === message.id
+                        );
+
+                        if (exists) {
+                            return current.map((item) =>
+                                item.id === message.id ? message : item
+                            );
+                        }
+
+                        return [message, ...current];
+                    });
                 },
             )
             .on(
@@ -1019,8 +1073,38 @@ export default function WhatsAppInboxPage() {
                     schema: "public",
                     table: "whatsapp_message_logs",
                 },
-                () => {
-                    if (active) void loadInbox(false);
+                (payload) => {
+                    if (!active) return;
+
+                    if (payload.eventType === "DELETE") {
+                        const deletedId = String(payload.old.id ?? "");
+
+                        if (deletedId) {
+                            setLogs((current) =>
+                                current.filter((message) => message.id !== deletedId)
+                            );
+                        }
+
+                        return;
+                    }
+
+                    const message = payload.new as MessageLog;
+
+                    if (!message?.id) return;
+
+                    setLogs((current) => {
+                        const exists = current.some(
+                            (item) => item.id === message.id
+                        );
+
+                        if (exists) {
+                            return current.map((item) =>
+                                item.id === message.id ? message : item
+                            );
+                        }
+
+                        return [message, ...current];
+                    });
                 },
             )
             .on(
@@ -1031,7 +1115,7 @@ export default function WhatsAppInboxPage() {
                     table: "whatsapp_contacts",
                 },
                 () => {
-                    if (active) void loadInbox(false);
+                    scheduleInboxRefresh();
                 },
             )
             .subscribe((status) => {
@@ -1040,19 +1124,23 @@ export default function WhatsAppInboxPage() {
                 setRealtimeConnected(status === "SUBSCRIBED");
             });
 
-        // Fallback refresh in case the realtime connection is interrupted.
+        // Fallback refresh for missed Realtime events.
         const fallbackInterval = setInterval(() => {
-            if (active) void loadInbox(false);
-        }, 30000);
-
-
+            scheduleInboxRefresh();
+        }, 60000);
 
         return () => {
             active = false;
+
+            if (refreshTimer) {
+                clearTimeout(refreshTimer);
+            }
+
             clearInterval(fallbackInterval);
             void supabase.removeChannel(channel);
         };
     }, [loadInbox]);
+
     useEffect(() => {
         async function loadApprovedTemplates() {
             const { data, error } = await supabase
@@ -1155,6 +1243,10 @@ export default function WhatsAppInboxPage() {
             ]),
         );
 
+        const contactById = new Map(
+            contacts.map((contact) => [contact.id, contact]),
+        );
+
         const allMessages = [
             ...inbound.map((message) => ({
                 phone: message.phone_number,
@@ -1164,13 +1256,11 @@ export default function WhatsAppInboxPage() {
             })),
 
             ...logs
-                .filter((message) => {
-                    return message.direction === "outbound";
-                })
+                .filter((message) => message.direction === "outbound")
                 .map((message) => {
-                    const contact = contacts.find(
-                        (item) => item.id === message.contact_id,
-                    );
+                    const contact = message.contact_id
+                        ? contactById.get(message.contact_id)
+                        : undefined;
 
                     return {
                         phone: contact?.phone_number ?? "",
