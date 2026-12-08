@@ -250,6 +250,11 @@ export default function WhatsAppInboxPage() {
     const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
     const processedUnreadIdsRef = useRef<Set<string>>(new Set());
     const [selectedPhone, setSelectedPhone] = useState("");
+    const selectedPhoneRef = useRef("");
+    const selectedContactIdRef = useRef<string | null>(null);
+    useEffect(() => {
+        selectedPhoneRef.current = selectedPhone;
+    }, [selectedPhone]);
     const [hasMoreConversations, setHasMoreConversations] = useState(false);
     const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
     const conversationOffsetRef = useRef(0);
@@ -1195,6 +1200,9 @@ export default function WhatsAppInboxPage() {
 
                 if (!phoneKey) return;
 
+                // Jo conversation abhi open hai, use unread count mein na jodein.
+                if (phoneKey === normalizePhone(selectedPhoneRef.current)) return;
+
                 unreadByPhone[phoneKey] = (unreadByPhone[phoneKey] ?? 0) + 1;
             });
 
@@ -1206,6 +1214,8 @@ export default function WhatsAppInboxPage() {
                 .filter(
                     (status) =>
                         !status.is_read &&
+                        normalizePhone(status.phone_number) !==
+                        normalizePhone(selectedPhoneRef.current) &&
                         !dismissedNotificationIdsRef.current.has(
                             status.inbound_message_id
                         )
@@ -1385,7 +1395,29 @@ export default function WhatsAppInboxPage() {
 
                         return [message, ...current];
                     });
+                    if (
+                        normalizePhone(message.phone_number) ===
+                        normalizePhone(selectedPhoneRef.current)
+                    ) {
+                        setSelectedChatInbound((current) => {
+                            const exists = current.some(
+                                (item) => item.id === message.id
+                            );
 
+                            if (exists) {
+                                return current.map((item) =>
+                                    item.id === message.id ? message : item
+                                );
+                            }
+
+                            return [message, ...current];
+                        });
+
+                        void supabase
+                            .from("whatsapp_inbox_message_status")
+                            .update({ is_read: true })
+                            .eq("inbound_message_id", message.id);
+                    }
                     // New inbound message ke baad unread counts
                     // aur notification status database se refresh karein.
                     scheduleInboxRefresh();
@@ -1439,7 +1471,25 @@ export default function WhatsAppInboxPage() {
 
                         return [message, ...current];
                     });
+                    if (
+                        message.direction === "outbound" &&
+                        message.contact_id &&
+                        message.contact_id === selectedContactIdRef.current
+                    ) {
+                        setSelectedChatLogs((current) => {
+                            const exists = current.some(
+                                (item) => item.id === message.id
+                            );
 
+                            if (exists) {
+                                return current.map((item) =>
+                                    item.id === message.id ? message : item
+                                );
+                            }
+
+                            return [message, ...current];
+                        });
+                    }
                     scheduleConversationRefresh();
                 },
             )
@@ -1583,6 +1633,7 @@ export default function WhatsAppInboxPage() {
 
         for (const message of incomingMessagePile) {
             const phone = normalizePhone(message.phone_number);
+            if (phone === normalizePhone(selectedPhone)) continue;
 
             if (!phone) continue;
 
@@ -1602,7 +1653,7 @@ export default function WhatsAppInboxPage() {
         }
 
         return [...groups.values()];
-    }, [incomingMessagePile]);
+    }, [incomingMessagePile, selectedPhone]);
 
     const selectedTemplateBody =
         selectedTemplate?.components?.find(
@@ -1643,7 +1694,9 @@ export default function WhatsAppInboxPage() {
             normalizePhone(contact.phone_number) ===
             normalizePhone(selectedPhone)
     );
-
+    useEffect(() => {
+        selectedContactIdRef.current = selectedContact?.id ?? null;
+    }, [selectedContact?.id]);
     const chatMessages = useMemo(() => {
         const inboundMessages: ChatMessage[] = selectedChatInbound.map(
             (message) => ({
