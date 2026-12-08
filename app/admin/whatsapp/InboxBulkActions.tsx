@@ -65,6 +65,9 @@ type Props = {
     onRefreshInbox: () => Promise<unknown> | void;
     onSelectionChange?: (phones: string[]) => void;
     campaignPhones?: string[];
+    hasMoreConversations?: boolean;
+    loadingMoreConversations?: boolean;
+    onLoadMoreConversations?: () => void;
 };
 
 function normalizePhone(value: string) {
@@ -145,6 +148,9 @@ export default function InboxBulkActions({
     onRefreshInbox,
     onSelectionChange,
     campaignPhones = [],
+    hasMoreConversations = false,
+    loadingMoreConversations = false,
+    onLoadMoreConversations,
 }: Props) {
     const [chatSearch, setChatSearch] = useState("");
     const [visibleChatCount, setVisibleChatCount] = useState(50);
@@ -169,7 +175,7 @@ export default function InboxBulkActions({
         }>
     >({});
     const [optedOutPhones, setOptedOutPhones] = useState<string[]>([]);
-
+    const [leadStatusLoaded, setLeadStatusLoaded] = useState(false);
     useEffect(() => {
         let cancelled = false;
 
@@ -224,6 +230,7 @@ export default function InboxBulkActions({
                 if (!cancelled) {
                     setLeadLabelStatus(statusMap);
                     setOptedOutPhones(Array.from(optedOutSet));
+                    setLeadStatusLoaded(true);
                 }
             } catch (err) {
                 console.error("Inbox label status load failed:", err);
@@ -236,65 +243,7 @@ export default function InboxBulkActions({
             cancelled = true;
         };
     }, []);
-    useEffect(() => {
-        let cancelled = false;
 
-        async function loadLeadLabelStatus() {
-            try {
-                const batchSize = 1000;
-                let from = 0;
-
-                const statusMap: Record<string, {
-                    communityJoined: boolean;
-                    demoAttended: boolean;
-                    classJoined: boolean;
-                }> = {};
-
-                while (true) {
-                    const { data, error } = await supabase
-                        .from("meta_leads")
-                        .select(
-                            "whatsapp_number, community_joined, demo_attended, class_joined"
-                        )
-                        .range(from, from + batchSize - 1);
-
-                    if (error) throw error;
-
-                    const rows = data ?? [];
-
-                    for (const lead of rows) {
-                        const phone = normalizeEnquiryPhone(
-                            String(lead.whatsapp_number ?? "")
-                        );
-
-                        if (!phone) continue;
-
-                        statusMap[phone] = {
-                            communityJoined: Boolean(lead.community_joined),
-                            demoAttended: Boolean(lead.demo_attended),
-                            classJoined: Boolean(lead.class_joined),
-                        };
-                    }
-
-                    if (rows.length < batchSize) break;
-
-                    from += batchSize;
-                }
-
-                if (!cancelled) {
-                    setLeadLabelStatus(statusMap);
-                }
-            } catch (err) {
-                console.error("Inbox label status load failed:", err);
-            }
-        }
-
-        void loadLeadLabelStatus();
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
     const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
     const campaignSelectionInitialized = useRef(false);
     const [ignoreCampaignPhones, setIgnoreCampaignPhones] = useState(false);
@@ -995,7 +944,10 @@ export default function InboxBulkActions({
 
     async function sendBulkAction() {
         if (sending) return;
-
+        if (!leadStatusLoaded) {
+            setError("Opt-out status abhi load ho raha hai. Thodi der baad try karein.");
+            return;
+        }
         const phones = [
             ...new Set(selectedPhones.map(normalizePhone).filter(Boolean)),
         ];
@@ -1069,26 +1021,9 @@ export default function InboxBulkActions({
                         throw new Error("Contact has opted out.");
                     }
 
-                    const phoneVariants = [...new Set([phone, `+${phone}`])];
-
-                    const {
-                        data: optedOutLeads,
-                        error: optOutError,
-                    } = await supabase
-                        .from("meta_leads")
-                        .select("id")
-                        .in("whatsapp_number", phoneVariants)
-                        .eq("whatsapp_opted_out", true)
-                        .limit(1);
-
-                    if (optOutError) {
-                        throw new Error("Opt-out status verify nahi hua; message skip kiya.");
-                    }
-
-                    if (optedOutLeads?.length) {
-                        throw new Error("Contact ne WhatsApp opt-out kiya hai.");
-                    }
-
+                    if (optedOutPhones.includes(normalizeEnquiryPhone(phone))) {
+    throw new Error("Contact ne WhatsApp opt-out kiya hai.");
+}
                     const latestInbound = inbound
                         .filter(
                             (message) => normalizePhone(message.phone_number) === phone
@@ -1638,7 +1573,7 @@ export default function InboxBulkActions({
                         />
                     </div>
                 </div>
-                
+
                 {filteredConversations.length === 0 ? (
                     <p className="px-4 py-8 text-center text-sm text-gray-500">
                         No conversation found in {conversationFilterLabel[conversationFilter]}
@@ -1830,17 +1765,28 @@ export default function InboxBulkActions({
                     })
                 )}
 
-                {displayedConversations.length < filteredConversations.length && (
-                    <button
-                        type="button"
-                        onClick={() =>
-                            setVisibleChatCount((current) => current + 50)
-                        }
-                        className="w-full border-t border-gray-200 py-3 text-sm font-semibold text-[#008069] hover:bg-gray-50"
-                    >
-                        Load 50 More Chats
-                    </button>
-                )}
+                {(displayedConversations.length < filteredConversations.length ||
+                    hasMoreConversations) && (
+                        <button
+                            type="button"
+                            disabled={loadingMoreConversations}
+                            onClick={() => {
+                                if (
+                                    displayedConversations.length <
+                                    filteredConversations.length
+                                ) {
+                                    setVisibleChatCount((current) => current + 50);
+                                } else {
+                                    onLoadMoreConversations?.();
+                                }
+                            }}
+                            className="w-full border-t border-gray-200 py-3 text-sm font-semibold text-[#008069] hover:bg-gray-50 disabled:opacity-50"
+                        >
+                            {loadingMoreConversations
+                                ? "Loading..."
+                                : "Load 50 More Chats"}
+                        </button>
+                    )}
             </div>
         </div >
     );

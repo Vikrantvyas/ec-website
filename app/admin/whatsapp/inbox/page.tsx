@@ -227,6 +227,8 @@ export default function WhatsAppInboxPage() {
     const [inbound, setInbound] = useState<InboundMessage[]>([]);
     const [logs, setLogs] = useState<MessageLog[]>([]);
 
+    const [conversationRows, setConversationRows] = useState<Conversation[]>([]);
+
     const [incomingMessagePile, setIncomingMessagePile] = useState<
         InboundMessage[]
     >([]);
@@ -235,6 +237,11 @@ export default function WhatsAppInboxPage() {
     const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
     const processedUnreadIdsRef = useRef<Set<string>>(new Set());
     const [selectedPhone, setSelectedPhone] = useState("");
+    const [hasMoreConversations, setHasMoreConversations] = useState(false);
+    const [loadingMoreConversations, setLoadingMoreConversations] = useState(false);
+    const conversationOffsetRef = useRef(0);
+    const loadingMoreConversationsRef = useRef(false);
+    const conversationPageSize = 50;
     const [bulkSelectedPhones, setBulkSelectedPhones] = useState<string[]>([]);
     const [campaignPhones, setCampaignPhones] = useState<string[]>([]);
     const [draft, setDraft] = useState("");
@@ -613,6 +620,66 @@ export default function WhatsAppInboxPage() {
         // Existing Start Bot handler hi execute hoga.
         startBotButtonRef.current?.click();
     }, [startBotAfterGrid, selectedBotId]);
+    const loadConversationPage = useCallback(
+        async (reset = false) => {
+            if (loadingMoreConversationsRef.current) return;
+
+            loadingMoreConversationsRef.current = true;
+            setLoadingMoreConversations(true);
+
+            const offset = reset ? 0 : conversationOffsetRef.current;
+
+            try {
+                const { data, error } = await supabase.rpc(
+                    "get_whatsapp_inbox_conversations",
+                    {
+                        p_limit: conversationPageSize,
+                        p_offset: offset,
+                    }
+                );
+
+                if (error) throw error;
+
+                const rows = (data ?? []) as {
+                    contact_id: string;
+                    phone_number: string;
+                    contact_name: string | null;
+                    consent_status: string | null;
+                    last_text: string | null;
+                    last_message_type: string | null;
+                    last_at: string;
+                }[];
+
+                const mappedRows: Conversation[] = rows.map((item) => ({
+                    phone: item.phone_number,
+                    contactId: item.contact_id,
+                    name: item.contact_name?.trim() || item.phone_number,
+                    lastText: getMessageText(
+                        item.last_text,
+                        item.last_message_type
+                    ),
+                    lastAt: item.last_at,
+                }));
+
+                setConversationRows((current) =>
+                    reset ? mappedRows : [...current, ...mappedRows]
+                );
+
+                conversationOffsetRef.current = offset + rows.length;
+                setHasMoreConversations(rows.length === conversationPageSize);
+            } catch (err) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Conversations load nahi hui."
+                );
+            } finally {
+                loadingMoreConversationsRef.current = false;
+                setLoadingMoreConversations(false);
+            }
+        },
+        []
+    );
     const loadInbox = useCallback(async (showLoader = false) => {
         if (loadInboxInFlightRef.current) return;
 
@@ -953,6 +1020,7 @@ export default function WhatsAppInboxPage() {
             setContacts(nextContacts);
             setInbound(nextInbound);
             setLogs(nextLogs);
+            await loadConversationPage(true);
             setError("");
 
             const availablePhones = [
@@ -992,7 +1060,7 @@ export default function WhatsAppInboxPage() {
 
             if (showLoader) setLoading(false);
         }
-    }, []);
+    }, [loadConversationPage]);
 
 
     // Initial load + direct Realtime message updates.
@@ -1020,7 +1088,23 @@ export default function WhatsAppInboxPage() {
                 void loadInbox(false);
             }, 600);
         };
+        let conversationRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
+        const scheduleConversationRefresh = () => {
+            if (!active) return;
+
+            if (conversationRefreshTimer) {
+                clearTimeout(conversationRefreshTimer);
+            }
+
+            conversationRefreshTimer = setTimeout(() => {
+                conversationRefreshTimer = null;
+
+                if (!active) return;
+
+                void loadConversationPage(true);
+            }, 300);
+        };
         void loadInbox(true);
 
         const channel = supabase
@@ -1033,6 +1117,12 @@ export default function WhatsAppInboxPage() {
                     table: "whatsapp_inbound_messages",
                 },
                 (payload) => {
+                    console.log(
+                        "[INBOUND REALTIME EVENT]:",
+                        payload.eventType,
+                        payload
+                    );
+
                     if (!active) return;
 
                     if (payload.eventType === "DELETE") {
@@ -1064,6 +1154,8 @@ export default function WhatsAppInboxPage() {
 
                         return [message, ...current];
                     });
+
+                    scheduleConversationRefresh();
                 },
             )
             .on(
@@ -1074,6 +1166,12 @@ export default function WhatsAppInboxPage() {
                     table: "whatsapp_message_logs",
                 },
                 (payload) => {
+                    console.log(
+                        "[OUTBOUND REALTIME EVENT]:",
+                        payload.eventType,
+                        payload
+                    );
+
                     if (!active) return;
 
                     if (payload.eventType === "DELETE") {
@@ -1105,29 +1203,20 @@ export default function WhatsAppInboxPage() {
 
                         return [message, ...current];
                     });
+
+                    scheduleConversationRefresh();
                 },
             )
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "whatsapp_contacts",
-                },
-                () => {
-                    scheduleInboxRefresh();
-                },
-            )
+          
             .subscribe((status) => {
+                console.log("[WHATSAPP REALTIME STATUS]:", status);
+
                 if (!active) return;
 
                 setRealtimeConnected(status === "SUBSCRIBED");
             });
 
-        // Fallback refresh for missed Realtime events.
-        const fallbackInterval = setInterval(() => {
-            scheduleInboxRefresh();
-        }, 60000);
+
 
         return () => {
             active = false;
@@ -1136,7 +1225,7 @@ export default function WhatsAppInboxPage() {
                 clearTimeout(refreshTimer);
             }
 
-            clearInterval(fallbackInterval);
+
             void supabase.removeChannel(channel);
         };
     }, [loadInbox]);
@@ -1234,74 +1323,14 @@ export default function WhatsAppInboxPage() {
         }
     }, [requestedPhone, contacts, inbound]);
     const conversations = useMemo(() => {
-        const map = new Map<string, Conversation>();
-
-        const contactByPhone = new Map(
-            contacts.map((contact) => [
-                normalizePhone(contact.phone_number),
-                contact,
-            ]),
-        );
-
-        const contactById = new Map(
-            contacts.map((contact) => [contact.id, contact]),
-        );
-
-        const allMessages = [
-            ...inbound.map((message) => ({
-                phone: message.phone_number,
-                contactId: message.contact_id,
-                text: getMessageText(message.message_text, message.message_type),
-                at: message.received_at,
-            })),
-
-            ...logs
-                .filter((message) => message.direction === "outbound")
-                .map((message) => {
-                    const contact = message.contact_id
-                        ? contactById.get(message.contact_id)
-                        : undefined;
-
-                    return {
-                        phone: contact?.phone_number ?? "",
-                        contactId: message.contact_id,
-                        text: getMessageText(message.message_text, message.message_type),
-                        at: message.event_at,
-                    };
-                }),
-        ]
-            .filter((message) => message.phone)
-            .sort(
-                (a, b) =>
-                    new Date(b.at).getTime() - new Date(a.at).getTime(),
-            );
-
-        for (const message of allMessages) {
-            const phoneKey = normalizePhone(message.phone);
-
-            if (!phoneKey || map.has(phoneKey)) continue;
-
-            const contact = contactByPhone.get(phoneKey);
-
-            map.set(phoneKey, {
-                phone: message.phone,
-                contactId: message.contactId ?? contact?.id ?? null,
-                name:
-                    onlineEnquiries[normalizeEnquiryPhone(message.phone)]?.full_name?.trim() ||
-                    (
-                        contact?.name?.trim() &&
-                            normalizeEnquiryPhone(contact.name) !==
-                            normalizeEnquiryPhone(contact.phone_number)
-                            ? contact.name.trim()
-                            : message.phone
-                    ),
-                lastText: message.text,
-                lastAt: message.at,
-            });
-        }
-
-        return [...map.values()];
-    }, [contacts, inbound, logs, onlineEnquiries]);
+        return conversationRows.map((conversation) => ({
+            ...conversation,
+            name:
+                onlineEnquiries[
+                    normalizeEnquiryPhone(conversation.phone)
+                ]?.full_name?.trim() || conversation.name,
+        }));
+    }, [conversationRows, onlineEnquiries]);
     const selectedTemplate = approvedTemplates.find(
         (template) => template.id === selectedTemplateId
     );
@@ -2344,6 +2373,11 @@ export default function WhatsAppInboxPage() {
                             onRefreshInbox={loadInbox}
                             onSelectionChange={setBulkSelectedPhones}
                             campaignPhones={campaignPhones}
+                            hasMoreConversations={hasMoreConversations}
+                            loadingMoreConversations={loadingMoreConversations}
+                            onLoadMoreConversations={() => {
+                                void loadConversationPage(false);
+                            }}
                             unreadCounts={unreadCounts}
                         />
                     )}
