@@ -704,6 +704,178 @@ export default function WhatsAppInboxPage() {
                     }[];
                 }
 
+                // Newly loaded 50 conversations ka supporting data load karein.
+                const pagePhones = [
+                    ...new Set(rows.map((item) => item.phone_number).filter(Boolean)),
+                ];
+
+                const [
+                    pageContactsResult,
+                    pageInboundResult,
+                    pageLogsResult,
+                    pageStatusesResult,
+                ] = await Promise.all([
+                    supabase
+                        .from("whatsapp_contacts")
+                        .select("id,name,phone_number,consent_status")
+                        .in("id", contactIds),
+
+                    (async () => {
+                        const allRows: InboundMessage[] = [];
+                        const pageSize = 1000;
+
+                        if (contactIds.length === 0) {
+                            return { data: allRows, error: null };
+                        }
+
+                        for (let from = 0; ; from += pageSize) {
+                            const { data, error } = await supabase
+                                .from("whatsapp_inbound_messages")
+                                .select(
+                                    "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
+                                )
+                                .in("contact_id", contactIds)
+                                .order("received_at", { ascending: false })
+                                .range(from, from + pageSize - 1);
+
+                            if (error) return { data: null, error };
+
+                            const page = (data ?? []) as InboundMessage[];
+                            allRows.push(...page);
+
+                            if (page.length < pageSize) break;
+                        }
+
+                        return { data: allRows, error: null };
+                    })(),
+
+                    (async () => {
+                        const allRows: MessageLog[] = [];
+                        const pageSize = 1000;
+
+                        if (contactIds.length === 0) {
+                            return { data: allRows, error: null };
+                        }
+
+                        for (let from = 0; ; from += pageSize) {
+                            const { data, error } = await supabase
+                                .from("whatsapp_message_logs")
+                                .select(
+                                    "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
+                                )
+                                .in("contact_id", contactIds)
+                                .order("event_at", { ascending: false })
+                                .range(from, from + pageSize - 1);
+
+                            if (error) return { data: null, error };
+
+                            const page = (data ?? []) as MessageLog[];
+                            allRows.push(...page);
+
+                            if (page.length < pageSize) break;
+                        }
+
+                        return { data: allRows, error: null };
+                    })(),
+
+                    pagePhones.length > 0
+                        ? supabase
+                            .from("whatsapp_inbox_message_status")
+                            .select(
+                                "inbound_message_id,phone_number,is_read,notification_dismissed"
+                            )
+                            .in("phone_number", pagePhones)
+                        : Promise.resolve({ data: [], error: null }),
+                ]);
+
+                if (pageContactsResult.error) throw pageContactsResult.error;
+                if (pageInboundResult.error) throw pageInboundResult.error;
+                if (pageLogsResult.error) throw pageLogsResult.error;
+                if (pageStatusesResult.error) throw pageStatusesResult.error;
+
+                const pageContacts = (pageContactsResult.data ?? []) as Contact[];
+                const pageInbound = (pageInboundResult.data ?? []) as InboundMessage[];
+                const pageLogs = (pageLogsResult.data ?? []) as MessageLog[];
+                const pageStatuses = pageStatusesResult.data ?? [];
+
+                // Existing data ko preserve karte hue new records merge karein.
+                setContacts((current) => [
+                    ...new Map(
+                        [...current, ...pageContacts].map((item) => [item.id, item])
+                    ).values(),
+                ]);
+
+                setInbound((current) => [
+                    ...new Map(
+                        [...current, ...pageInbound].map((item) => [item.id, item])
+                    ).values(),
+                ]);
+
+                setLogs((current) => [
+                    ...new Map(
+                        [...current, ...pageLogs].map((item) => [item.id, item])
+                    ).values(),
+                ]);
+
+                // Sirf newly loaded contacts ke unread counts update karein.
+                const pagePhoneKeys = new Set(pagePhones.map(normalizePhone));
+                const pageUnreadCounts: Record<string, number> = {};
+
+                for (const status of pageStatuses) {
+                    if (status.is_read) continue;
+
+                    const phoneKey = normalizePhone(status.phone_number);
+
+                    if (
+                        !phoneKey ||
+                        phoneKey === normalizePhone(selectedPhoneRef.current)
+                    ) continue;
+
+                    pageUnreadCounts[phoneKey] =
+                        (pageUnreadCounts[phoneKey] ?? 0) + 1;
+                }
+
+                setUnreadCounts((current) => {
+                    const next = { ...current };
+
+                    for (const phoneKey of pagePhoneKeys) {
+                        delete next[phoneKey];
+                    }
+
+                    return { ...next, ...pageUnreadCounts };
+                });
+
+                // Newly loaded unread messages ki notifications merge karein.
+                const pageInboundById = new Map(
+                    pageInbound.map((message) => [message.id, message])
+                );
+
+                const pagePendingNotifications = pageStatuses
+                    .filter(
+                        (status) =>
+                            !status.is_read &&
+                            !status.notification_dismissed &&
+                            normalizePhone(status.phone_number) !==
+                                normalizePhone(selectedPhoneRef.current) &&
+                            !dismissedNotificationIdsRef.current.has(
+                                status.inbound_message_id
+                            )
+                    )
+                    .map((status) =>
+                        pageInboundById.get(status.inbound_message_id)
+                    )
+                    .filter(
+                        (message): message is InboundMessage => Boolean(message)
+                    );
+
+                setIncomingMessagePile((current) => [
+                    ...new Map(
+                        [...current, ...pagePendingNotifications].map(
+                            (message) => [message.id, message]
+                        )
+                    ).values(),
+                ]);
+
                 setLatestInboundAtByPhone((current) => {
                     const next = reset ? {} : { ...current };
 
