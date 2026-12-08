@@ -55,7 +55,7 @@ type Props = {
     formSubmittedPhones: string[];
     contacts: InboxContact[];
     inbound: InboxInbound[];
-    latestInboundAtByPhone: Record<string, number>;
+    latestInboundAtByPhone?: Record<string, number>;
     logs: InboxLog[];
     botTemplates: BotTemplate[];
     selectedBotId: string;
@@ -138,7 +138,7 @@ export default function InboxBulkActions({
     formSubmittedPhones,
     contacts,
     inbound,
-    latestInboundAtByPhone,
+    latestInboundAtByPhone: providedLatestInboundAtByPhone,
     logs,
     botTemplates,
     selectedBotId,
@@ -154,6 +154,27 @@ export default function InboxBulkActions({
     loadingMoreConversations = false,
     onLoadMoreConversations,
 }: Props) {
+        const latestInboundAtByPhone = useMemo(() => {
+        if (providedLatestInboundAtByPhone !== undefined) {
+            return providedLatestInboundAtByPhone;
+        }
+
+        const latestByPhone: Record<string, number> = {};
+
+        for (const message of inbound) {
+            const phoneKey = normalizePhone(message.phone_number);
+            const timestamp = new Date(message.received_at).getTime();
+
+            if (!phoneKey || !Number.isFinite(timestamp)) continue;
+
+            latestByPhone[phoneKey] = Math.max(
+                latestByPhone[phoneKey] ?? 0,
+                timestamp
+            );
+        }
+
+        return latestByPhone;
+    }, [providedLatestInboundAtByPhone, inbound]);
     const [chatSearch, setChatSearch] = useState("");
     const [visibleChatCount, setVisibleChatCount] = useState(50);
     const [smartSearch, setSmartSearch] = useState<InboxSmartSearch>({
