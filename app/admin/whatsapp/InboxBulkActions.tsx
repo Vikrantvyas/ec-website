@@ -176,13 +176,35 @@ export default function InboxBulkActions({
     >({});
     const [optedOutPhones, setOptedOutPhones] = useState<string[]>([]);
     const [leadStatusLoaded, setLeadStatusLoaded] = useState(false);
+
     useEffect(() => {
         let cancelled = false;
 
         async function loadLeadLabelStatus() {
             try {
-                const batchSize = 1000;
-                let from = 0;
+                const phoneNumbers = [
+                    ...new Set(
+                        conversations
+                            .map((item) => String(item.phone ?? "").trim())
+                            .filter(Boolean)
+                    ),
+                ];
+
+                if (phoneNumbers.length === 0) {
+                    setLeadLabelStatus({});
+                    setOptedOutPhones([]);
+                    setLeadStatusLoaded(true);
+                    return;
+                }
+
+                const { data, error } = await supabase
+                    .from("meta_leads")
+                    .select(
+                        "whatsapp_number, community_joined, demo_attended, class_joined, whatsapp_opted_out"
+                    )
+                    .in("whatsapp_number", phoneNumbers);
+
+                if (error) throw error;
 
                 const statusMap: Record<string, {
                     communityJoined: boolean;
@@ -192,39 +214,22 @@ export default function InboxBulkActions({
 
                 const optedOutSet = new Set<string>();
 
-                while (true) {
-                    const { data, error } = await supabase
-                        .from("meta_leads")
-                        .select(
-                            "whatsapp_number, community_joined, demo_attended, class_joined, whatsapp_opted_out"
-                        )
-                        .range(from, from + batchSize - 1);
+                for (const lead of data ?? []) {
+                    const phone = normalizeEnquiryPhone(
+                        String(lead.whatsapp_number ?? "")
+                    );
 
-                    if (error) throw error;
+                    if (!phone) continue;
 
-                    const rows = data ?? [];
+                    statusMap[phone] = {
+                        communityJoined: Boolean(lead.community_joined),
+                        demoAttended: Boolean(lead.demo_attended),
+                        classJoined: Boolean(lead.class_joined),
+                    };
 
-                    for (const lead of rows) {
-                        const phone = normalizeEnquiryPhone(
-                            String(lead.whatsapp_number ?? "")
-                        );
-
-                        if (!phone) continue;
-
-                        statusMap[phone] = {
-                            communityJoined: Boolean(lead.community_joined),
-                            demoAttended: Boolean(lead.demo_attended),
-                            classJoined: Boolean(lead.class_joined),
-                        };
-
-                        if (lead.whatsapp_opted_out === true) {
-                            optedOutSet.add(phone);
-                        }
+                    if (lead.whatsapp_opted_out === true) {
+                        optedOutSet.add(phone);
                     }
-
-                    if (rows.length < batchSize) break;
-
-                    from += batchSize;
                 }
 
                 if (!cancelled) {
@@ -237,12 +242,13 @@ export default function InboxBulkActions({
             }
         }
 
+        setLeadStatusLoaded(false);
         void loadLeadLabelStatus();
 
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [conversations]);
 
     const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
     const campaignSelectionInitialized = useRef(false);
@@ -848,61 +854,12 @@ export default function InboxBulkActions({
         conversationFilter,
     ]);
     const selectedBot = botTemplates.find((bot) => bot.id === selectedBotId);
-    async function loadOpenTextContacts() {
-        if (openTextLoading) return;
-
-        setOpenTextLoading(true);
+    function loadOpenTextContacts() {
         setError("");
-
-        try {
-            const latestByPhone: Record<string, number> = {};
-            const batchSize = 1000;
-            let from = 0;
-
-            while (true) {
-                const { data, error: queryError } = await supabase
-                    .from("whatsapp_inbound_messages")
-                    .select("phone_number, received_at")
-                    .order("received_at", { ascending: false })
-                    .range(from, from + batchSize - 1);
-
-                if (queryError) throw queryError;
-
-                const rows = data ?? [];
-
-                for (const row of rows) {
-                    const phone = normalizePhone(row.phone_number);
-                    const timestamp = new Date(row.received_at).getTime();
-
-                    if (
-                        phone &&
-                        Number.isFinite(timestamp) &&
-                        latestByPhone[phone] === undefined
-                    ) {
-                        latestByPhone[phone] = timestamp;
-                    }
-                }
-
-                if (rows.length < batchSize) break;
-
-                from += batchSize;
-            }
-
-            setLatestInboundByPhone(latestByPhone);
-            setOpenTextOnly(true);
-            setSelectedPhones([]);
-            setActionMode("text");
-            setNotice("");
-
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? `Open Text filter load nahi hua: ${err.message}`
-                    : "Open Text filter load nahi hua."
-            );
-        } finally {
-            setOpenTextLoading(false);
-        }
+        setOpenTextOnly(true);
+        setSelectedPhones([]);
+        setActionMode("text");
+        setNotice("");
     }
     function togglePhone(phone: string) {
         const key = normalizePhone(phone);
@@ -1022,8 +979,8 @@ export default function InboxBulkActions({
                     }
 
                     if (optedOutPhones.includes(normalizeEnquiryPhone(phone))) {
-    throw new Error("Contact ne WhatsApp opt-out kiya hai.");
-}
+                        throw new Error("Contact ne WhatsApp opt-out kiya hai.");
+                    }
                     const latestInbound = inbound
                         .filter(
                             (message) => normalizePhone(message.phone_number) === phone

@@ -227,6 +227,11 @@ export default function WhatsAppInboxPage() {
     const [inbound, setInbound] = useState<InboundMessage[]>([]);
     const [logs, setLogs] = useState<MessageLog[]>([]);
 
+    const [selectedChatInbound, setSelectedChatInbound] = useState<InboundMessage[]>([]);
+    const [selectedChatLogs, setSelectedChatLogs] = useState<MessageLog[]>([]);
+    const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
+    const selectedChatRequestRef = useRef(0);
+
     const [conversationRows, setConversationRows] = useState<Conversation[]>([]);
 
     const [incomingMessagePile, setIncomingMessagePile] = useState<
@@ -680,6 +685,89 @@ export default function WhatsAppInboxPage() {
         },
         []
     );
+
+    const loadSelectedChatHistory = useCallback(
+        async (phone: string) => {
+            const phoneKey = normalizePhone(phone);
+            const requestId = ++selectedChatRequestRef.current;
+
+            if (!phoneKey) {
+                setSelectedChatInbound([]);
+                setSelectedChatLogs([]);
+                return;
+            }
+
+            const contact = contacts.find(
+                (item) => normalizePhone(item.phone_number) === phoneKey
+            );
+
+            const conversation = conversationRows.find(
+                (item) => normalizePhone(item.phone) === phoneKey
+            );
+
+            const contactId = contact?.id ?? conversation?.contactId ?? null;
+
+            if (!contactId) {
+                setSelectedChatInbound([]);
+                setSelectedChatLogs([]);
+                setChatHistoryLoading(false);
+                setError("Is chat ka Contact ID nahi mila.");
+                return;
+            }
+
+            setChatHistoryLoading(true);
+
+            try {
+                const [inboundResult, logsResult] = await Promise.all([
+                    supabase
+                        .from("whatsapp_inbound_messages")
+                        .select(
+                            "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
+                        )
+                        .eq("contact_id", contactId)
+                        .order("received_at", { ascending: false })
+                        .limit(100),
+
+                    supabase
+                        .from("whatsapp_message_logs")
+                        .select(
+                            "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
+                        )
+                       .eq("contact_id", contactId)
+                        .eq("direction", "outbound")
+                        .order("event_at", { ascending: false })
+                        .limit(100),
+                ]);
+
+                if (requestId !== selectedChatRequestRef.current) return;
+
+                if (inboundResult.error) throw inboundResult.error;
+                if (logsResult.error) throw logsResult.error;
+
+                setSelectedChatInbound(
+                    (inboundResult.data ?? []) as InboundMessage[]
+                );
+
+                setSelectedChatLogs(
+                    (logsResult.data ?? []) as MessageLog[]
+                );
+            } catch (err) {
+                if (requestId === selectedChatRequestRef.current) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : "Chat history load nahi hui."
+                    );
+                }
+            } finally {
+                if (requestId === selectedChatRequestRef.current) {
+                    setChatHistoryLoading(false);
+                }
+            }
+        },
+        [contacts, conversationRows]
+    );
+
     const loadInbox = useCallback(async (showLoader = false) => {
         if (loadInboxInFlightRef.current) return;
 
@@ -688,6 +776,29 @@ export default function WhatsAppInboxPage() {
         if (showLoader) setLoading(true);
 
         try {
+            const { data: conversationData, error: conversationError } =
+                await supabase.rpc("get_whatsapp_inbox_conversations", {
+                    p_limit: 50,
+                    p_offset: 0,
+                });
+
+            if (conversationError) throw conversationError;
+
+            const contactIds = [
+                ...new Set(
+                    (conversationData ?? [])
+                        .map((item: { contact_id: string }) => item.contact_id)
+                        .filter(Boolean)
+                ),
+            ];
+
+            const conversationPhones = [
+                ...new Set(
+                    (conversationData ?? [])
+                        .map((item: { phone_number: string }) => item.phone_number)
+                        .filter(Boolean)
+                ),
+            ];
 
             const [
                 contactsResult,
@@ -697,38 +808,29 @@ export default function WhatsAppInboxPage() {
                 formSubmittedResult,
                 inboxStatusResult,
             ] = await Promise.all([
+                // Current 50 conversations ke contacts
                 (async () => {
-                    const pageSize = 1000;
-                    const allContacts: Contact[] = [];
-
-                    for (let from = 0; ; from += pageSize) {
-                        const { data, error } = await supabase
-                            .from("whatsapp_contacts")
-                            .select("id,name,phone_number,consent_status")
-                            .order("updated_at", { ascending: false })
-                            .order("id", { ascending: false })
-                            .range(from, from + pageSize - 1);
-
-                        if (error) {
-                            throw error;
-                        }
-
-                        const page = (data ?? []) as Contact[];
-
-                        allContacts.push(...page);
-
-                        if (page.length < pageSize) {
-                            break;
-                        }
+                    if (contactIds.length === 0) {
+                        return { data: [] as Contact[], error: null };
                     }
 
+                    const { data, error } = await supabase
+                        .from("whatsapp_contacts")
+                        .select("id,name,phone_number,consent_status")
+                        .in("id", contactIds);
+
                     return {
-                        data: allContacts,
-                        error: null,
+                        data: (data ?? []) as Contact[],
+                        error,
                     };
                 })(),
 
+                // Current 50 conversations ke inbound messages
                 (async () => {
+                    if (contactIds.length === 0) {
+                        return { data: [] as InboundMessage[], error: null };
+                    }
+
                     const pageSize = 1000;
                     const allInbound: InboundMessage[] = [];
 
@@ -738,28 +840,27 @@ export default function WhatsAppInboxPage() {
                             .select(
                                 "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
                             )
+                            .in("contact_id", contactIds)
                             .order("received_at", { ascending: false })
                             .range(from, from + pageSize - 1);
 
-                        if (error) {
-                            return { data: null, error };
-                        }
+                        if (error) return { data: null, error };
 
                         const page = (data ?? []) as InboundMessage[];
                         allInbound.push(...page);
 
-                        if (page.length < pageSize) {
-                            break;
-                        }
+                        if (page.length < pageSize) break;
                     }
 
-                    return {
-                        data: allInbound,
-                        error: null,
-                    };
+                    return { data: allInbound, error: null };
                 })(),
 
+                // Current 50 conversations ke outbound logs
                 (async () => {
+                    if (contactIds.length === 0) {
+                        return { data: [] as MessageLog[], error: null };
+                    }
+
                     const pageSize = 1000;
                     const allLogs: MessageLog[] = [];
 
@@ -769,68 +870,53 @@ export default function WhatsAppInboxPage() {
                             .select(
                                 "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
                             )
+                            .in("contact_id", contactIds)
                             .order("event_at", { ascending: false })
                             .range(from, from + pageSize - 1);
 
-                        if (error) {
-                            return { data: null, error };
-                        }
+                        if (error) return { data: null, error };
 
                         const page = (data ?? []) as MessageLog[];
                         allLogs.push(...page);
 
-                        if (page.length < pageSize) {
-                            break;
-                        }
+                        if (page.length < pageSize) break;
                     }
 
-                    return {
-                        data: allLogs,
-                        error: null,
-                    };
+                    return { data: allLogs, error: null };
                 })(),
 
+                // Active bot sessions
                 supabase
                     .from("whatsapp_bot_sessions")
                     .select("phone_number")
                     .eq("status", "active"),
 
+                // Submitted form followups
                 supabase
                     .from("whatsapp_form_followups")
                     .select("phone_number,lead_id,status,submitted_at")
                     .eq("status", "submitted")
                     .order("submitted_at", { ascending: false }),
 
+                // Only current 50 conversations ke inbox statuses
                 (async () => {
-                    const pageSize = 1000;
-                    const allStatuses: {
-                        inbound_message_id: string;
-                        phone_number: string;
-                        is_read: boolean;
-                        notification_dismissed: boolean;
-                    }[] = [];
-
-                    for (let from = 0; ; from += pageSize) {
-                        const { data, error } = await supabase
-                            .from("whatsapp_inbox_message_status")
-                            .select(
-                                "inbound_message_id,phone_number,is_read,notification_dismissed"
-                            )
-                            .order("created_at", { ascending: false })
-                            .range(from, from + pageSize - 1);
-
-                        if (error) return { data: null, error };
-
-                        const page = data ?? [];
-                        allStatuses.push(...page);
-
-                        if (page.length < pageSize) break;
+                    if (conversationPhones.length === 0) {
+                        return { data: [], error: null };
                     }
 
-                    return { data: allStatuses, error: null };
+                    const { data, error } = await supabase
+                        .from("whatsapp_inbox_message_status")
+                        .select(
+                            "inbound_message_id,phone_number,is_read,notification_dismissed"
+                        )
+                        .in("phone_number", conversationPhones);
+
+                    return {
+                        data: data ?? [],
+                        error,
+                    };
                 })(),
             ]);
-
             if (contactsResult.error) throw contactsResult.error;
             if (inboundResult.error) throw inboundResult.error;
             if (logsResult.error) throw logsResult.error;
@@ -1207,7 +1293,7 @@ export default function WhatsAppInboxPage() {
                     scheduleConversationRefresh();
                 },
             )
-          
+
             .subscribe((status) => {
                 console.log("[WHATSAPP REALTIME STATUS]:", status);
 
@@ -1381,16 +1467,8 @@ export default function WhatsAppInboxPage() {
         )
     );
     const selectedLastInboundAt = useMemo(() => {
-        const phone = normalizePhone(selectedPhone);
-
-        if (!phone) return null;
-
-        const latest = inbound
-            .filter(
-                (message) =>
-                    normalizePhone(message.phone_number) === phone
-            )
-            .reduce<number | null>((current, message) => {
+        const latest = selectedChatInbound.reduce<number | null>(
+            (current, message) => {
                 const timestamp = new Date(message.received_at).getTime();
 
                 if (!Number.isFinite(timestamp)) return current;
@@ -1398,31 +1476,27 @@ export default function WhatsAppInboxPage() {
                 return current === null || timestamp > current
                     ? timestamp
                     : current;
-            }, null);
+            },
+            null
+        );
 
         return latest;
-    }, [inbound, selectedPhone]);
+    }, [selectedChatInbound]);
 
     const isCustomerWindowOpen =
         selectedLastInboundAt !== null &&
         Date.now() >= selectedLastInboundAt &&
         Date.now() - selectedLastInboundAt < 24 * 60 * 60 * 1000;
+
     const selectedContact = contacts.find(
         (contact) =>
             normalizePhone(contact.phone_number) ===
-            normalizePhone(selectedPhone),
+            normalizePhone(selectedPhone)
     );
 
     const chatMessages = useMemo(() => {
-        const phone = normalizePhone(selectedPhone);
-
-        if (!phone) return [];
-
-        const inboundMessages: ChatMessage[] = inbound
-            .filter(
-                (message) => normalizePhone(message.phone_number) === phone,
-            )
-            .map((message) => ({
+        const inboundMessages: ChatMessage[] = selectedChatInbound.map(
+            (message) => ({
                 id: message.message_id || message.id,
                 direction: "inbound",
                 text: getMessageText(message.message_text, message.message_type),
@@ -1430,16 +1504,11 @@ export default function WhatsAppInboxPage() {
                 at: message.received_at,
                 isBot: false,
                 botIsEnd: false,
-            }));
+            })
+        );
 
-        const outboundMessages: ChatMessage[] = logs
-            .filter(
-                (message) =>
-                    message.direction === "outbound" &&
-                    !!selectedContact &&
-                    message.contact_id === selectedContact.id,
-            )
-            .map((message) => ({
+        const outboundMessages: ChatMessage[] = selectedChatLogs.map(
+            (message) => ({
                 id: message.message_id ?? message.id,
                 direction: "outbound",
                 text: getMessageText(message.message_text, message.message_type),
@@ -1447,13 +1516,13 @@ export default function WhatsAppInboxPage() {
                 at: message.event_at,
                 isBot: message.is_bot_message === true,
                 botIsEnd: message.bot_is_end === true,
-            }));
-        // Avoid showing the same message twice if a log is updated.
+            })
+        );
+
         const unique = new Map<string, ChatMessage>();
 
         for (const message of [...inboundMessages, ...outboundMessages]) {
             const key = `${message.direction}-${message.id}`;
-
             const existing = unique.get(key);
 
             if (
@@ -1466,9 +1535,9 @@ export default function WhatsAppInboxPage() {
         }
 
         return [...unique.values()].sort(
-            (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime(),
+            (a, b) => new Date(a.at).getTime() - new Date(b.at).getTime()
         );
-    }, [inbound, logs, selectedPhone, selectedContact]);
+    }, [selectedChatInbound, selectedChatLogs]);
 
 
     // TEMPORARY DEBUG: WhatsApp Outbound Messages
@@ -2130,7 +2199,10 @@ export default function WhatsAppInboxPage() {
         setSelectedPhone(phone);
         setMobileChatOpen(true);
         setNotice("");
+
+        void loadSelectedChatHistory(phone);
     }
+
     async function clearIncomingNotifications() {
         const messageIds = incomingMessagePile.map((message) => message.id);
 
@@ -2158,6 +2230,7 @@ export default function WhatsAppInboxPage() {
             );
         }
     }
+
     return (
         <main className="flex h-full min-h-[480px] flex-col overflow-hidden bg-white text-[#111b21]">
             {/* Compact page header */}
