@@ -92,8 +92,8 @@ type Conversation = {
     lastAt: string;
 };
 
-function normalizePhone(value: string) {
-    return value.replace(/\D/g, "");
+function normalizePhone(value: string | null | undefined) {
+    return (value ?? "").replace(/\D/g, "");
 }
 function normalizeEnquiryPhone(value: string) {
     let phone = normalizePhone(value);
@@ -230,9 +230,17 @@ export default function WhatsAppInboxPage() {
     const [selectedChatInbound, setSelectedChatInbound] = useState<InboundMessage[]>([]);
     const [selectedChatLogs, setSelectedChatLogs] = useState<MessageLog[]>([]);
     const [chatHistoryLoading, setChatHistoryLoading] = useState(false);
+
+    const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+    const [hasMoreInboundMessages, setHasMoreInboundMessages] = useState(false);
+    const [hasMoreOutboundMessages, setHasMoreOutboundMessages] = useState(false);
+
+    const selectedInboundOffsetRef = useRef(50);
+    const selectedOutboundOffsetRef = useRef(50);
     const selectedChatRequestRef = useRef(0);
 
     const [conversationRows, setConversationRows] = useState<Conversation[]>([]);
+    const [latestInboundAtByPhone, setLatestInboundAtByPhone] = useState<Record<string, number>>({});
 
     const [incomingMessagePile, setIncomingMessagePile] = useState<
         InboundMessage[]
@@ -665,7 +673,46 @@ export default function WhatsAppInboxPage() {
                     ),
                     lastAt: item.last_at,
                 }));
+                const contactIds = [
+                    ...new Set(rows.map((item) => item.contact_id).filter(Boolean)),
+                ];
 
+                let latestInboundRows: {
+                    phone_number: string;
+                    received_at: string;
+                }[] = [];
+
+                if (contactIds.length > 0) {
+                    const {
+                        data: latestInboundData,
+                        error: latestInboundError,
+                    } = await supabase.rpc(
+                        "get_whatsapp_inbox_latest_inbound",
+                        { p_contact_ids: contactIds }
+                    );
+
+                    if (latestInboundError) throw latestInboundError;
+
+                    latestInboundRows = (latestInboundData ?? []) as {
+                        phone_number: string;
+                        received_at: string;
+                    }[];
+                }
+
+                setLatestInboundAtByPhone((current) => {
+                    const next = reset ? {} : { ...current };
+
+                    for (const item of latestInboundRows) {
+                        const phoneKey = normalizePhone(item.phone_number);
+                        const timestamp = new Date(item.received_at).getTime();
+
+                        if (phoneKey && Number.isFinite(timestamp)) {
+                            next[phoneKey] = timestamp;
+                        }
+                    }
+
+                    return next;
+                });
                 setConversationRows((current) =>
                     reset ? mappedRows : [...current, ...mappedRows]
                 );
@@ -726,17 +773,16 @@ export default function WhatsAppInboxPage() {
                         )
                         .eq("contact_id", contactId)
                         .order("received_at", { ascending: false })
-                        .limit(100),
-
+                        .limit(50),
                     supabase
                         .from("whatsapp_message_logs")
                         .select(
                             "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
                         )
-                       .eq("contact_id", contactId)
+                        .eq("contact_id", contactId)
                         .eq("direction", "outbound")
                         .order("event_at", { ascending: false })
-                        .limit(100),
+                        .limit(50),
                 ]);
 
                 if (requestId !== selectedChatRequestRef.current) return;
@@ -744,13 +790,17 @@ export default function WhatsAppInboxPage() {
                 if (inboundResult.error) throw inboundResult.error;
                 if (logsResult.error) throw logsResult.error;
 
-                setSelectedChatInbound(
-                    (inboundResult.data ?? []) as InboundMessage[]
-                );
+                const inboundPage = (inboundResult.data ?? []) as InboundMessage[];
+                const outboundPage = (logsResult.data ?? []) as MessageLog[];
 
-                setSelectedChatLogs(
-                    (logsResult.data ?? []) as MessageLog[]
-                );
+                setSelectedChatInbound(inboundPage);
+                setSelectedChatLogs(outboundPage);
+
+                selectedInboundOffsetRef.current = inboundPage.length;
+                selectedOutboundOffsetRef.current = outboundPage.length;
+
+                setHasMoreInboundMessages(inboundPage.length === 50);
+                setHasMoreOutboundMessages(outboundPage.length === 50);
             } catch (err) {
                 if (requestId === selectedChatRequestRef.current) {
                     setError(
@@ -767,7 +817,102 @@ export default function WhatsAppInboxPage() {
         },
         [contacts, conversationRows]
     );
+    const loadOlderSelectedChatMessages = useCallback(async () => {
+        if (loadingOlderMessages || !selectedPhone) return;
 
+        const phoneKey = normalizePhone(selectedPhone);
+
+        const contact = contacts.find(
+            (item) => normalizePhone(item.phone_number) === phoneKey
+        );
+
+        const conversation = conversationRows.find(
+            (item) => normalizePhone(item.phone) === phoneKey
+        );
+
+        const contactId = contact?.id ?? conversation?.contactId ?? null;
+
+        if (!contactId) {
+            setError("Is chat ka Contact ID nahi mila.");
+            return;
+        }
+
+        setLoadingOlderMessages(true);
+        setError("");
+
+        try {
+            const inboundOffset = selectedInboundOffsetRef.current;
+            const outboundOffset = selectedOutboundOffsetRef.current;
+
+            const [inboundResult, outboundResult] = await Promise.all([
+                hasMoreInboundMessages
+                    ? supabase
+                        .from("whatsapp_inbound_messages")
+                        .select(
+                            "id,contact_id,phone_number,message_id,message_type,message_text,received_at"
+                        )
+                        .eq("contact_id", contactId)
+                        .order("received_at", { ascending: false })
+                        .range(inboundOffset, inboundOffset + 49)
+                    : Promise.resolve({ data: [], error: null }),
+
+                hasMoreOutboundMessages
+                    ? supabase
+                        .from("whatsapp_message_logs")
+                        .select(
+                            "id,contact_id,recipient_id,direction,message_id,message_type,message_text,status,error_message,event_at,is_bot_message,bot_is_end"
+                        )
+                        .eq("contact_id", contactId)
+                        .eq("direction", "outbound")
+                        .order("event_at", { ascending: false })
+                        .range(outboundOffset, outboundOffset + 49)
+                    : Promise.resolve({ data: [], error: null }),
+            ]);
+
+            if (inboundResult.error) throw inboundResult.error;
+            if (outboundResult.error) throw outboundResult.error;
+
+            const olderInbound = (inboundResult.data ?? []) as InboundMessage[];
+            const olderOutbound = (outboundResult.data ?? []) as MessageLog[];
+
+            setSelectedChatInbound((current) => {
+                const existingIds = new Set(current.map((item) => item.id));
+                return [
+                    ...current,
+                    ...olderInbound.filter((item) => !existingIds.has(item.id)),
+                ];
+            });
+
+            setSelectedChatLogs((current) => {
+                const existingIds = new Set(current.map((item) => item.id));
+                return [
+                    ...current,
+                    ...olderOutbound.filter((item) => !existingIds.has(item.id)),
+                ];
+            });
+
+            selectedInboundOffsetRef.current += olderInbound.length;
+            selectedOutboundOffsetRef.current += olderOutbound.length;
+
+            setHasMoreInboundMessages(olderInbound.length === 50);
+            setHasMoreOutboundMessages(olderOutbound.length === 50);
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : "Older messages load nahi hue."
+            );
+        } finally {
+            setLoadingOlderMessages(false);
+        }
+    }, [
+        selectedPhone,
+        contacts,
+        conversationRows,
+        hasMoreInboundMessages,
+        hasMoreOutboundMessages,
+        loadingOlderMessages,
+    ]);
     const loadInbox = useCallback(async (showLoader = false) => {
         if (loadInboxInFlightRef.current) return;
 
@@ -1241,6 +1386,11 @@ export default function WhatsAppInboxPage() {
                         return [message, ...current];
                     });
 
+                    // New inbound message ke baad unread counts
+                    // aur notification status database se refresh karein.
+                    scheduleInboxRefresh();
+
+                    // Conversation list ko bhi refresh karein.
                     scheduleConversationRefresh();
                 },
             )
@@ -1754,20 +1904,7 @@ export default function WhatsAppInboxPage() {
                     }
 
                     if (messageMode !== "template") {
-                        const latestInbound = inbound
-                            .filter(
-                                (item) => normalizePhone(item.phone_number) === phone
-                            )
-                            .reduce<number | null>((latest, item) => {
-                                const timestamp = new Date(item.received_at).getTime();
-
-                                if (!Number.isFinite(timestamp)) return latest;
-
-                                return latest === null || timestamp > latest
-                                    ? timestamp
-                                    : latest;
-                            }, null);
-
+                        const latestInbound = latestInboundAtByPhone[phone] ?? null;
                         const now = Date.now();
 
                         if (
@@ -2172,28 +2309,19 @@ export default function WhatsAppInboxPage() {
     async function openConversation(phone: string) {
         const phoneKey = normalizePhone(phone);
 
-        const messageIds = inbound
-            .filter(
-                (message) =>
-                    normalizePhone(message.phone_number) === phoneKey
-            )
-            .map((message) => message.id);
+        const { error: readError } = await supabase
+            .from("whatsapp_inbox_message_status")
+            .update({ is_read: true })
+            .eq("phone_number", phone);
 
-        if (messageIds.length > 0) {
-            const { error: readError } = await supabase
-                .from("whatsapp_inbox_message_status")
-                .update({ is_read: true })
-                .in("inbound_message_id", messageIds);
-
-            if (readError) {
-                setError("Read status update nahi hua: " + readError.message);
-            } else {
-                setUnreadCounts((current) => {
-                    const next = { ...current };
-                    delete next[phoneKey];
-                    return next;
-                });
-            }
+        if (readError) {
+            setError("Read status update nahi hua: " + readError.message);
+        } else {
+            setUnreadCounts((current) => {
+                const next = { ...current };
+                delete next[phoneKey];
+                return next;
+            });
         }
 
         setSelectedPhone(phone);
@@ -2202,7 +2330,6 @@ export default function WhatsAppInboxPage() {
 
         void loadSelectedChatHistory(phone);
     }
-
     async function clearIncomingNotifications() {
         const messageIds = incomingMessagePile.map((message) => message.id);
 
@@ -2437,6 +2564,7 @@ export default function WhatsAppInboxPage() {
                             formSubmittedPhones={formSubmittedPhones}
                             contacts={contacts}
                             inbound={inbound}
+                            latestInboundAtByPhone={latestInboundAtByPhone}
                             logs={logs}
                             botTemplates={botTemplates}
                             selectedBotId={selectedBotId}
@@ -3485,7 +3613,20 @@ export default function WhatsAppInboxPage() {
                                         backgroundSize: "18px 18px",
                                     }}
                                 />
-
+                                {(hasMoreInboundMessages || hasMoreOutboundMessages) && (
+                                    <div className="relative z-10 mb-3 flex justify-center">
+                                        <button
+                                            type="button"
+                                            onClick={() => void loadOlderSelectedChatMessages()}
+                                            disabled={loadingOlderMessages || chatHistoryLoading}
+                                            className="rounded-full border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            {loadingOlderMessages
+                                                ? "Loading older messages..."
+                                                : "Load Older Messages"}
+                                        </button>
+                                    </div>
+                                )}
 
                                 <div className="relative z-10 my-0 flex flex-col gap-2">
 

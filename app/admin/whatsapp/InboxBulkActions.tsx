@@ -55,6 +55,7 @@ type Props = {
     formSubmittedPhones: string[];
     contacts: InboxContact[];
     inbound: InboxInbound[];
+    latestInboundAtByPhone: Record<string, number>;
     logs: InboxLog[];
     botTemplates: BotTemplate[];
     selectedBotId: string;
@@ -137,6 +138,7 @@ export default function InboxBulkActions({
     formSubmittedPhones,
     contacts,
     inbound,
+    latestInboundAtByPhone,
     logs,
     botTemplates,
     selectedBotId,
@@ -387,9 +389,6 @@ export default function InboxBulkActions({
 
     const [conversationFilter, setConversationFilter] =
         useState<InboxConversationFilter>("all");
-    const [latestInboundByPhone, setLatestInboundByPhone] = useState<
-        Record<string, number>
-    >({});
     const [hiddenChats, setHiddenChats] = useState<HiddenChats>({});
 
     useEffect(() => {
@@ -409,62 +408,38 @@ export default function InboxBulkActions({
         return () => window.removeEventListener(HIDDEN_CHAT_EVENT, handleChatHidden);
     }, []);
 
-    // Naya incoming message agar hide kiye jane ke baad aaya ho, to chat ko wapas dikhayein.
+    // Latest inbound metadata se hidden chats ko naye reply par restore karein.
     useEffect(() => {
-        if (inbound.length === 0) return;
-
-        const latestInboundAtByPhone: Record<string, number> = {};
-        for (const message of inbound) {
-            const phoneKey = normalizePhone(message.phone_number);
-            const timestamp = new Date(message.received_at).getTime();
-            if (!phoneKey || !Number.isFinite(timestamp)) continue;
-            if (
-                latestInboundAtByPhone[phoneKey] === undefined ||
-                timestamp > latestInboundAtByPhone[phoneKey]
-            ) {
-                latestInboundAtByPhone[phoneKey] = timestamp;
-            }
-        }
+        if (Object.keys(latestInboundAtByPhone).length === 0) return;
 
         setHiddenChats((current) => {
             const next = { ...current };
             let changed = false;
+
             for (const [phoneKey, hiddenAt] of Object.entries(current)) {
                 const latestInboundAt = latestInboundAtByPhone[phoneKey];
+
                 if (latestInboundAt !== undefined && latestInboundAt > hiddenAt) {
                     delete next[phoneKey];
                     changed = true;
                 }
             }
+
             if (changed) {
                 try {
-                    window.localStorage.setItem(HIDDEN_CHATS_STORAGE_KEY, JSON.stringify(next));
+                    window.localStorage.setItem(
+                        HIDDEN_CHATS_STORAGE_KEY,
+                        JSON.stringify(next)
+                    );
                 } catch {
                     // State mein chat show rahegi; storage error ko silently handle karein.
                 }
             }
+
             return changed ? next : current;
         });
-    }, [inbound]);
-    const latestInboundAtByPhone = useMemo(() => {
-        const latest: Record<string, number> = {};
+    }, [latestInboundAtByPhone]);
 
-        for (const message of inbound) {
-            const phone = normalizePhone(message.phone_number);
-            const timestamp = new Date(message.received_at).getTime();
-
-            if (!phone || !Number.isFinite(timestamp)) continue;
-
-            if (
-                latest[phone] === undefined ||
-                timestamp > latest[phone]
-            ) {
-                latest[phone] = timestamp;
-            }
-        }
-
-        return latest;
-    }, [inbound]);
 
     function getWindowStatus(phone: string) {
         const lastInboundAt = latestInboundAtByPhone[normalizePhone(phone)];
@@ -981,29 +956,12 @@ export default function InboxBulkActions({
                     if (optedOutPhones.includes(normalizeEnquiryPhone(phone))) {
                         throw new Error("Contact ne WhatsApp opt-out kiya hai.");
                     }
-                    const latestInbound = inbound
-                        .filter(
-                            (message) => normalizePhone(message.phone_number) === phone
-                        )
-                        .reduce<InboxInbound | null>((latest, message) => {
-                            if (
-                                !latest ||
-                                new Date(message.received_at).getTime() >
-                                new Date(latest.received_at).getTime()
-                            ) {
-                                return message;
-                            }
-
-                            return latest;
-                        }, null);
-
-                    const lastInboundAt = latestInbound
-                        ? new Date(latestInbound.received_at).getTime()
-                        : 0;
+                    const lastInboundAt = latestInboundAtByPhone[phone] ?? 0;
 
                     if (
                         !lastInboundAt ||
-                        Date.now() - lastInboundAt > 24 * 60 * 60 * 1000
+                        Date.now() < lastInboundAt ||
+                        Date.now() - lastInboundAt >= 24 * 60 * 60 * 1000
                     ) {
                         throw new Error(
                             "WhatsApp 24-hour window closed hai; free-form send skip hua."
