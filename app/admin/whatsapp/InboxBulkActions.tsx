@@ -69,6 +69,10 @@ type Props = {
     hasMoreConversations?: boolean;
     loadingMoreConversations?: boolean;
     onLoadMoreConversations?: () => void;
+
+    conversationFilter: InboxConversationFilter;
+    totalConversationCount: number;
+    onConversationFilterChange: (filter: InboxConversationFilter) => void;
 };
 
 function normalizePhone(value: string) {
@@ -153,8 +157,11 @@ export default function InboxBulkActions({
     hasMoreConversations = false,
     loadingMoreConversations = false,
     onLoadMoreConversations,
+    conversationFilter,
+    totalConversationCount,
+    onConversationFilterChange,
 }: Props) {
-        const latestInboundAtByPhone = useMemo(() => {
+    const latestInboundAtByPhone = useMemo(() => {
         if (providedLatestInboundAtByPhone !== undefined) {
             return providedLatestInboundAtByPhone;
         }
@@ -408,8 +415,7 @@ export default function InboxBulkActions({
     const [openTextOnly, setOpenTextOnly] = useState(false);
     const [openTextLoading, setOpenTextLoading] = useState(false);
 
-    const [conversationFilter, setConversationFilter] =
-        useState<InboxConversationFilter>("all");
+
     const [hiddenChats, setHiddenChats] = useState<HiddenChats>({});
 
     useEffect(() => {
@@ -583,6 +589,10 @@ export default function InboxBulkActions({
 
         const filteredByConversationStatus = slotConversations.filter(
             (conversation) => {
+                // Main status filter database par already apply ho chuka hai.
+                // Client-side duplicate filtering se valid records hide ho sakte hain.
+                return true;
+
                 const phoneKey = normalizePhone(conversation.phone);
                 const enquiryPhone = normalizeEnquiryPhone(conversation.phone);
                 const latestInboundAt = latestInboundAtByPhone[phoneKey];
@@ -1427,18 +1437,21 @@ export default function InboxBulkActions({
                             disabled={!filteredConversations.length || sending}
                             className="size-3.5 accent-[#008069]"
                         />
-                        Select All ({filteredConversations.length})
+                        Select All
+{conversationFilter !== "all" && (
+    <> ({totalConversationCount.toLocaleString("en-IN")})</>
+)}
                     </label>
 
                     <div className="flex shrink-0 items-center gap-2">
                         <select
                             value={conversationFilter}
-                            disabled={sending}
+                            disabled={sending || loadingMoreConversations}
                             onChange={(event) => {
                                 const nextFilter =
                                     event.target.value as InboxConversationFilter;
 
-                                setConversationFilter(nextFilter);
+                                onConversationFilterChange(nextFilter);
 
                                 if (nextFilter === "all") {
                                     setSmartSearch({
@@ -1707,12 +1720,12 @@ export default function InboxBulkActions({
                             type="button"
                             disabled={loadingMoreConversations}
                             onClick={() => {
+                                setVisibleChatCount((current) => current + 50);
+
                                 if (
-                                    displayedConversations.length <
+                                    displayedConversations.length >=
                                     filteredConversations.length
                                 ) {
-                                    setVisibleChatCount((current) => current + 50);
-                                } else {
                                     onLoadMoreConversations?.();
                                 }
                             }}

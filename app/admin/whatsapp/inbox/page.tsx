@@ -260,6 +260,21 @@ export default function WhatsAppInboxPage() {
     const conversationOffsetRef = useRef(0);
     const loadingMoreConversationsRef = useRef(false);
     const conversationPageSize = 50;
+
+    type InboxConversationFilter =
+        | "all"
+        | "unread"
+        | "replied"
+        | "open"
+        | "closed"
+        | "opted_out";
+
+    const [conversationFilter, setConversationFilter] =
+        useState<InboxConversationFilter>("all");
+
+    const conversationFilterRef = useRef<InboxConversationFilter>("all");
+    const [totalConversationCount, setTotalConversationCount] = useState(0);
+
     const [bulkSelectedPhones, setBulkSelectedPhones] = useState<string[]>([]);
     const [campaignPhones, setCampaignPhones] = useState<string[]>([]);
     const [draft, setDraft] = useState("");
@@ -639,7 +654,11 @@ export default function WhatsAppInboxPage() {
         startBotButtonRef.current?.click();
     }, [startBotAfterGrid, selectedBotId]);
     const loadConversationPage = useCallback(
-        async (reset = false, limit = conversationPageSize) => {
+        async (
+            reset = false,
+            limit = conversationPageSize,
+            filter = conversationFilterRef.current
+        ) => {
             if (loadingMoreConversationsRef.current) return;
 
             loadingMoreConversationsRef.current = true;
@@ -649,8 +668,9 @@ export default function WhatsAppInboxPage() {
 
             try {
                 const { data, error } = await supabase.rpc(
-                    "get_whatsapp_inbox_conversations",
+                    "get_whatsapp_inbox_conversations_filtered",
                     {
+                        p_filter: filter,
                         p_limit: limit,
                         p_offset: offset,
                     }
@@ -666,6 +686,7 @@ export default function WhatsAppInboxPage() {
                     last_text: string | null;
                     last_message_type: string | null;
                     last_at: string;
+                    total_count: number;
                 }[];
 
                 const mappedRows: Conversation[] = rows.map((item) => ({
@@ -678,6 +699,13 @@ export default function WhatsAppInboxPage() {
                     ),
                     lastAt: item.last_at,
                 }));
+               if (reset) {
+    setTotalConversationCount(
+        filter === "all"
+            ? 0
+            : Number(rows[0]?.total_count ?? 0)
+    );
+}
                 const contactIds = [
                     ...new Set(rows.map((item) => item.contact_id).filter(Boolean)),
                 ];
@@ -1099,7 +1127,8 @@ export default function WhatsAppInboxPage() {
 
         try {
             const { data: conversationData, error: conversationError } =
-                await supabase.rpc("get_whatsapp_inbox_conversations", {
+                await supabase.rpc("get_whatsapp_inbox_conversations_filtered", {
+                    p_filter: conversationFilterRef.current,
                     p_limit: 50,
                     p_offset: 0,
                 });
@@ -1517,7 +1546,8 @@ export default function WhatsAppInboxPage() {
 
                 void loadConversationPage(
                     true,
-                    Math.max(conversationOffsetRef.current, conversationPageSize)
+                    Math.max(conversationOffsetRef.current, conversationPageSize),
+                    conversationFilterRef.current
                 );
             }, 300);
         };
@@ -2807,6 +2837,15 @@ export default function WhatsAppInboxPage() {
                             campaignPhones={campaignPhones}
                             hasMoreConversations={hasMoreConversations}
                             loadingMoreConversations={loadingMoreConversations}
+                            conversationFilter={conversationFilter}
+                            totalConversationCount={totalConversationCount}
+                            onConversationFilterChange={(nextFilter) => {
+                                conversationFilterRef.current = nextFilter;
+                                setConversationFilter(nextFilter);
+                                setBulkSelectedPhones([]);
+                                setTotalConversationCount(0);
+                                void loadConversationPage(true, conversationPageSize, nextFilter);
+                            }}
                             onLoadMoreConversations={() => {
                                 void loadConversationPage(false);
                             }}
