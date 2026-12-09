@@ -639,7 +639,7 @@ export default function WhatsAppInboxPage() {
         startBotButtonRef.current?.click();
     }, [startBotAfterGrid, selectedBotId]);
     const loadConversationPage = useCallback(
-        async (reset = false) => {
+        async (reset = false, limit = conversationPageSize) => {
             if (loadingMoreConversationsRef.current) return;
 
             loadingMoreConversationsRef.current = true;
@@ -651,7 +651,7 @@ export default function WhatsAppInboxPage() {
                 const { data, error } = await supabase.rpc(
                     "get_whatsapp_inbox_conversations",
                     {
-                        p_limit: conversationPageSize,
+                        p_limit: limit,
                         p_offset: offset,
                     }
                 );
@@ -856,7 +856,7 @@ export default function WhatsAppInboxPage() {
                             !status.is_read &&
                             !status.notification_dismissed &&
                             normalizePhone(status.phone_number) !==
-                                normalizePhone(selectedPhoneRef.current) &&
+                            normalizePhone(selectedPhoneRef.current) &&
                             !dismissedNotificationIdsRef.current.has(
                                 status.inbound_message_id
                             )
@@ -895,7 +895,7 @@ export default function WhatsAppInboxPage() {
                 );
 
                 conversationOffsetRef.current = offset + rows.length;
-                setHasMoreConversations(rows.length === conversationPageSize);
+                setHasMoreConversations(rows.length === limit);
             } catch (err) {
                 setError(
                     err instanceof Error
@@ -1515,7 +1515,10 @@ export default function WhatsAppInboxPage() {
 
                 if (!active) return;
 
-                void loadConversationPage(true);
+                void loadConversationPage(
+                    true,
+                    Math.max(conversationOffsetRef.current, conversationPageSize)
+                );
             }, 300);
         };
         void loadInbox(true);
@@ -1683,6 +1686,9 @@ export default function WhatsAppInboxPage() {
                 clearTimeout(refreshTimer);
             }
 
+            if (conversationRefreshTimer) {
+                clearTimeout(conversationRefreshTimer);
+            }
 
             void supabase.removeChannel(channel);
         };
