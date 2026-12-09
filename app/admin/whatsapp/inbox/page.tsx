@@ -699,13 +699,13 @@ export default function WhatsAppInboxPage() {
                     ),
                     lastAt: item.last_at,
                 }));
-               if (reset) {
-    setTotalConversationCount(
-        filter === "all"
-            ? 0
-            : Number(rows[0]?.total_count ?? 0)
-    );
-}
+                if (reset) {
+                    setTotalConversationCount(
+                        filter === "all"
+                            ? 0
+                            : Number(rows[0]?.total_count ?? 0)
+                    );
+                }
                 const contactIds = [
                     ...new Set(rows.map((item) => item.contact_id).filter(Boolean)),
                 ];
@@ -1424,7 +1424,13 @@ export default function WhatsAppInboxPage() {
                 .map((status) => inboundById.get(status.inbound_message_id))
                 .filter((message): message is InboundMessage => Boolean(message));
 
-            setIncomingMessagePile(pendingNotifications);
+            setIncomingMessagePile((current) => [
+                ...new Map(
+                    [...current, ...pendingNotifications].map(
+                        (message) => [message.id, message]
+                    )
+                ).values(),
+            ]);
 
             // Naye inbound message par notification sound.
             const currentIds = new Set(nextInbound.map((message) => message.id));
@@ -1840,10 +1846,9 @@ export default function WhatsAppInboxPage() {
         >();
 
         for (const message of incomingMessagePile) {
-            const phone = normalizePhone(message.phone_number);
-            if (phone === normalizePhone(selectedPhone)) continue;
+    const phone = normalizePhone(message.phone_number);
 
-            if (!phone) continue;
+    if (!phone) continue;
 
             const existing = groups.get(phone);
 
