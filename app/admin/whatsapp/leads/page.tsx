@@ -1450,6 +1450,9 @@ export default function WhatsAppInboxPage() {
                         activeBotPhones={activeBotPhones}
                         onOpenConversation={openConversation}
                         onRefreshInbox={loadInbox}
+                        conversationFilter="all"
+                        totalConversationCount={0}
+                        onConversationFilterChange={() => {}}
                     />
 
 
