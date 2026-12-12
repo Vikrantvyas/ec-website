@@ -35,6 +35,35 @@ type Campaign = {
     started_at: string | null;
     completed_at: string | null;
 };
+type WhatsAppTemplate = {
+    id: string;
+    template_name: string;
+    language_code: string;
+    category: string;
+    status: string;
+    components: unknown;
+    created_at: string;
+};
+
+type TemplateComponent = {
+    type?: string;
+    format?: string;
+    text?: string;
+    buttons?: {
+        type?: string;
+        text?: string;
+        url?: string;
+    }[];
+    example?: {
+        header_handle?: string | string[];
+    };
+};
+
+function getTemplateComponents(template: WhatsAppTemplate) {
+    return Array.isArray(template.components)
+        ? (template.components as TemplateComponent[])
+        : [];
+}
 type CampaignRecipientRow = {
     campaign_id: string;
     status: string | null;
@@ -115,6 +144,11 @@ function CampaignHistoryContent() {
     const [activeView, setActiveView] = useState<"campaigns" | "bots">(
         "campaigns"
     );
+
+    const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
+    const [selectedTemplate, setSelectedTemplate] =
+        useState<WhatsAppTemplate | null>(null);
+    const [templatesLoading, setTemplatesLoading] = useState(true);
     const [campaigns, setCampaigns] = useState<Campaign[]>([]);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
@@ -129,72 +163,132 @@ function CampaignHistoryContent() {
     const [search, setSearch] = useState("");
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
+    const [templateDateFrom, setTemplateDateFrom] = useState("");
+    const [templateDateTo, setTemplateDateTo] = useState("");
+    const [templateSort, setTemplateSort] = useState<"newest" | "oldest">("newest");
 
-
-    const loadCampaigns = useCallback(async () => {
-        setLoading(true);
+    const loadTemplates = useCallback(async () => {
+        setTemplatesLoading(true);
         setError("");
-        setNotice("");
 
         try {
-            const { data, error: queryError } = await supabase.rpc(
-                "get_whatsapp_campaign_analysis",
-                {
-                    p_offset: 0,
-                    p_limit: CAMPAIGN_PAGE_SIZE,
-                }
-            );
+            const { data, error: queryError } = await supabase
+                .from("whatsapp_templates")
+                .select(
+                    "id, template_name, language_code, category, status, components, created_at"
+                )
+                .eq("status", "Active")
+                .order("template_name", { ascending: true });
 
             if (queryError) throw queryError;
 
-            const rows = (data ?? []) as (Campaign & {
-    has_more: boolean;
-    total_count: number;
-})[];
-
-            setCampaigns(rows);
-            setTotalCampaigns(rows[0]?.total_count ?? 0);
-            setHasMore(rows.length > 0 && rows[0].has_more);
-            setCampaignOffset(rows.length);
-
-            setSelectedIds((current) =>
-                current.filter((id) => rows.some((row) => row.id === id))
-            );
+            setTemplates((data ?? []) as WhatsAppTemplate[]);
         } catch (err) {
+            console.error("Template Load Error:", err);
+
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Campaign history load nahi ho saki."
+                    : "Templates load nahi ho sake."
+            );
+        } finally {
+            setTemplatesLoading(false);
+        }
+    }, []);
+
+    const loadCampaigns = useCallback(async () => {
+        if (!selectedTemplate) return;
+
+        setLoading(true);
+        setError("");
+        setNotice("");
+        setCampaigns([]);
+        setSelectedIds([]);
+        setCampaignOffset(0);
+        setHasMore(false);
+
+        try {
+            const { data, error: queryError, count } = await supabase
+                .from("whatsapp_campaigns")
+                .select(
+                    "id, template_id, name, status, total_recipients, accepted_count, delivered_count, read_count, failed_count, estimated_cost, created_at, started_at, completed_at",
+                    { count: "exact" }
+                )
+                .eq("template_id", selectedTemplate.id)
+                .order("created_at", { ascending: false })
+                .range(0, CAMPAIGN_PAGE_SIZE - 1);
+
+            if (queryError) throw queryError;
+
+            const rows = (data ?? []).map((row) => ({
+                ...row,
+                template_name: selectedTemplate.template_name,
+            })) as Campaign[];
+
+            setCampaigns(rows);
+            setTotalCampaigns(count ?? 0);
+            setCampaignOffset(rows.length);
+            setHasMore(rows.length < (count ?? 0));
+        } catch (err) {
+            console.error("Campaign Analysis Load Error:", err);
+
+            const supabaseError = err as {
+                message?: string;
+                code?: string;
+                details?: string;
+                hint?: string;
+            };
+
+            setError(
+                [
+                    supabaseError.message || "Campaign history load nahi ho saki.",
+                    supabaseError.code ? `Code: ${supabaseError.code}` : "",
+                    supabaseError.details || "",
+                    supabaseError.hint || "",
+                ]
+                    .filter(Boolean)
+                    .join(" | ")
             );
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [selectedTemplate]);
 
     useEffect(() => {
-        void loadCampaigns();
-    }, [loadCampaigns]);
+        void loadTemplates();
+    }, [loadTemplates]);
+
+    useEffect(() => {
+        if (selectedTemplate) {
+            void loadCampaigns();
+        }
+    }, [selectedTemplate, loadCampaigns]);
 
     const loadMoreCampaigns = useCallback(async () => {
-        if (loadingMore || !hasMore) return;
+        if (loadingMore || !hasMore || !selectedTemplate) return;
 
         setLoadingMore(true);
         setError("");
 
         try {
-            const { data, error: queryError } = await supabase.rpc(
-                "get_whatsapp_campaign_analysis",
-                {
-                    p_offset: campaignOffset,
-                    p_limit: CAMPAIGN_PAGE_SIZE,
-                }
-            );
+            const { data, error: queryError } = await supabase
+                .from("whatsapp_campaigns")
+                .select(
+                    "id, template_id, name, status, total_recipients, accepted_count, delivered_count, read_count, failed_count, estimated_cost, created_at, started_at, completed_at"
+                )
+                .eq("template_id", selectedTemplate.id)
+                .order("created_at", { ascending: false })
+                .range(
+                    campaignOffset,
+                    campaignOffset + CAMPAIGN_PAGE_SIZE - 1
+                );
 
             if (queryError) throw queryError;
 
-            const rows = (data ?? []) as (Campaign & {
-                has_more: boolean;
-            })[];
+            const rows = (data ?? []).map((row) => ({
+                ...row,
+                template_name: selectedTemplate.template_name,
+            })) as Campaign[];
 
             setCampaigns((current) => [
                 ...current,
@@ -203,8 +297,10 @@ function CampaignHistoryContent() {
                 ),
             ]);
 
-            setCampaignOffset((current) => current + rows.length);
-            setHasMore(rows.length > 0 && rows[0].has_more);
+            const newOffset = campaignOffset + rows.length;
+
+            setCampaignOffset(newOffset);
+            setHasMore(newOffset < totalCampaigns);
         } catch (err) {
             setError(
                 err instanceof Error
@@ -214,7 +310,13 @@ function CampaignHistoryContent() {
         } finally {
             setLoadingMore(false);
         }
-    }, [campaignOffset, hasMore, loadingMore]);
+    }, [
+        campaignOffset,
+        hasMore,
+        loadingMore,
+        selectedTemplate,
+        totalCampaigns,
+    ]);
 
     const filteredCampaigns = useMemo(() => {
         const term = search.trim().toLowerCase();
@@ -238,7 +340,37 @@ function CampaignHistoryContent() {
             );
         });
     }, [campaigns, search, dateFrom, dateTo]);
+    const filteredTemplates = useMemo(() => {
+        const getLocalDateKey = (value: string) => {
+            const date = new Date(value);
 
+            if (Number.isNaN(date.getTime())) return "";
+
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, "0");
+            const day = String(date.getDate()).padStart(2, "0");
+
+            return `${year}-${month}-${day}`;
+        };
+
+        return [...templates]
+            .filter((template) => {
+                const createdDate = getLocalDateKey(template.created_at);
+
+                return (
+                    (!templateDateFrom || createdDate >= templateDateFrom) &&
+                    (!templateDateTo || createdDate <= templateDateTo)
+                );
+            })
+            .sort((a, b) => {
+                const dateA = new Date(a.created_at).getTime();
+                const dateB = new Date(b.created_at).getTime();
+
+                return templateSort === "newest"
+                    ? dateB - dateA
+                    : dateA - dateB;
+            });
+    }, [templates, templateDateFrom, templateDateTo, templateSort]);
     const allVisibleSelected =
         filteredCampaigns.length > 0 &&
         filteredCampaigns.every((campaign) =>
@@ -373,7 +505,13 @@ function CampaignHistoryContent() {
 
                 <button
                     type="button"
-                    onClick={() => void loadCampaigns()}
+                    onClick={() => {
+                        if (selectedTemplate) {
+                            void loadCampaigns();
+                        } else {
+                            void loadTemplates();
+                        }
+                    }}
                     disabled={loading || deleting}
                     className="inline-flex items-center justify-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
                 >
@@ -420,237 +558,490 @@ function CampaignHistoryContent() {
                             {notice}
                         </div>
                     )}
+                    {!selectedTemplate ? (
+                        <section className="space-y-4">
+                            <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-lg font-bold text-gray-900">
+                                            Approved WhatsApp Templates
+                                        </h2>
+                                        <p className="text-sm text-gray-500">
+                                            Template select karke uski campaigns dekhein.
+                                        </p>
+                                    </div>
 
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <div className="rounded-xl border bg-white p-4">
-                            <p className="text-sm text-gray-500">Campaigns loaded</p>
-                            <p className="mt-2 text-2xl font-bold">
-                                {campaigns.length.toLocaleString("en-IN")} / {totalCampaigns.toLocaleString("en-IN")}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                                Loaded campaigns / Total campaigns
-                            </p>
-                        </div>
-
-                        <div className="rounded-xl border bg-white p-4">
-                            <p className="text-sm text-gray-500">Selected campaigns</p>
-                            <p className="mt-2 text-2xl font-bold">
-                                {selectedIds.length.toLocaleString("en-IN")}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                                For bulk deletion
-                            </p>
-                        </div>
-
-                        <div className="rounded-xl border bg-white p-4">
-                            <p className="text-sm text-gray-500">Visible campaigns</p>
-                            <p className="mt-2 text-2xl font-bold">
-                                {filteredCampaigns.length.toLocaleString("en-IN")}
-                            </p>
-                            <p className="mt-1 text-xs text-gray-500">
-                                After filters
-                            </p>
-                        </div>
-                    </div>
-
-                    <section className="overflow-hidden rounded-xl border bg-white">
-                        <div className="space-y-4 border-b p-4">
-                            <h2 className="text-lg font-semibold text-gray-900">
-                                Campaign History
-                            </h2>
-
-                            <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
-                                {/* Campaign Search */}
-                                <div className="relative min-w-0 flex-1">
-                                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-
-                                    <input
-                                        value={search}
-                                        onChange={(event) => setSearch(event.target.value)}
-                                        placeholder="Campaign name search karein..."
-                                        className="h-10 w-full rounded-lg border py-2 pl-9 pr-3 text-sm"
-                                    />
+                                    <span className="rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-800">
+                                        {filteredTemplates.length} / {templates.length} Templates
+                                    </span>
                                 </div>
 
-                                {/* From Date */}
-                                <label className="w-full text-sm text-gray-600 lg:w-44">
-                                    From
-                                    <input
-                                        type="date"
-                                        value={dateFrom}
-                                        onChange={(event) => setDateFrom(event.target.value)}
-                                        className="mt-1 block h-10 w-full rounded-lg border px-3 text-sm"
-                                    />
-                                </label>
+                                {/* Template Date Filters */}
+                                <div className="flex flex-wrap items-end gap-2 rounded-xl border bg-white p-3">
+                                    <label className="text-xs text-gray-600">
+                                        From Date
+                                        <input
+                                            type="date"
+                                            value={templateDateFrom}
+                                            onChange={(event) => setTemplateDateFrom(event.target.value)}
+                                            className="mt-1 block h-9 rounded-lg border px-2 text-sm"
+                                        />
+                                    </label>
 
-                                {/* To Date */}
-                                <label className="w-full text-sm text-gray-600 lg:w-44">
-                                    To
-                                    <input
-                                        type="date"
-                                        value={dateTo}
-                                        onChange={(event) => setDateTo(event.target.value)}
-                                        className="mt-1 block h-10 w-full rounded-lg border px-3 text-sm"
-                                    />
-                                </label>
+                                    <label className="text-xs text-gray-600">
+                                        To Date
+                                        <input
+                                            type="date"
+                                            value={templateDateTo}
+                                            onChange={(event) => setTemplateDateTo(event.target.value)}
+                                            className="mt-1 block h-9 rounded-lg border px-2 text-sm"
+                                        />
+                                    </label>
 
-                                {/* Delete Button */}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const now = new Date();
+                                            const year = now.getFullYear();
+                                            const month = String(now.getMonth() + 1).padStart(2, "0");
+                                            const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+
+                                            setTemplateDateFrom(`${year}-${month}-01`);
+                                            setTemplateDateTo(
+                                                `${year}-${month}-${String(lastDay).padStart(2, "0")}`
+                                            );
+                                        }}
+                                        className="h-9 rounded-lg border border-green-700 px-3 text-xs font-semibold text-green-700 hover:bg-green-50"
+                                    >
+                                        This Month
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setTemplateDateFrom("");
+                                            setTemplateDateTo("");
+                                        }}
+                                        className="h-9 rounded-lg border px-3 text-xs font-semibold text-gray-600 hover:bg-gray-50"
+                                    >
+                                        All Dates
+                                    </button>
+
+                                    <label className="ml-auto text-xs text-gray-600">
+                                        Sort By
+                                        <select
+                                            value={templateSort}
+                                            onChange={(event) =>
+                                                setTemplateSort(event.target.value as "newest" | "oldest")
+                                            }
+                                            className="mt-1 block h-9 rounded-lg border px-3 text-sm"
+                                        >
+                                            <option value="newest">Latest First</option>
+                                            <option value="oldest">Oldest First</option>
+                                        </select>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {templatesLoading ? (
+                                <div className="rounded-xl border bg-white p-10 text-center text-gray-500">
+                                    Templates load ho rahe hain...
+                                </div>
+                            ) : templates.length === 0 ? (
+                                <div className="rounded-xl border bg-white p-10 text-center text-gray-500">
+                                    Koi Active template nahi mila.
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                                    {filteredTemplates.length === 0 ? (
+                                        <div className="col-span-full rounded-xl border bg-white p-8 text-center text-sm text-gray-500">
+                                            Is date range mein koi template nahi mila.
+                                        </div>
+                                    ) : filteredTemplates.map((template) => {
+                                        const components = getTemplateComponents(template);
+
+                                        const header = components.find(
+                                            (item) => item.type === "HEADER"
+                                        );
+
+                                        const body = components.find(
+                                            (item) => item.type === "BODY"
+                                        );
+
+                                        const footer = components.find(
+                                            (item) => item.type === "FOOTER"
+                                        );
+
+                                        const buttonsComponent = components.find(
+                                            (item) => item.type === "BUTTONS"
+                                        );
+
+                                        const headerHandle = Array.isArray(
+                                            header?.example?.header_handle
+                                        )
+                                            ? header.example.header_handle[0]
+                                            : header?.example?.header_handle;
+
+                                        const imageUrl =
+                                            header?.format === "IMAGE" &&
+                                                typeof headerHandle === "string" &&
+                                                /^https?:\/\//i.test(headerHandle)
+                                                ? headerHandle
+                                                : null;
+
+                                        return (
+                                            <button
+                                                key={template.id}
+                                                type="button"
+                                                onClick={() => setSelectedTemplate(template)}
+                                                className="group flex min-h-32 flex-col rounded-xl border border-gray-200 bg-white p-3 text-left transition hover:border-[#008069] hover:bg-gray-50 hover:shadow-sm"
+                                            >
+                                                <div className="flex w-full items-start justify-between gap-1">
+                                                    <div className="min-w-0">
+    <span className="block break-words text-sm font-semibold text-gray-800 group-hover:text-[#008069]">
+        {template.template_name}
+    </span>
+
+    <span className="mt-1 block text-[10px] text-gray-500">
+        Created: {new Date(template.created_at).toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+        })}
+    </span>
+</div>
+
+                                                    <span className="shrink-0 rounded-full bg-green-100 px-1.5 py-0.5 text-[9px] font-semibold text-green-800">
+                                                        Active
+                                                    </span>
+                                                </div>
+
+                                                <p className="mt-1 text-[10px] text-gray-500">
+                                                    {template.language_code} · {template.category}
+                                                </p>
+
+                                                {header?.format === "IMAGE" && (
+                                                    <div className="mt-2">
+                                                        {imageUrl ? (
+                                                            <img
+                                                                src={imageUrl}
+                                                                alt="Template header"
+                                                                className="h-16 w-full rounded-lg border object-contain"
+                                                            />
+                                                        ) : (
+                                                            <span className="inline-block rounded-md bg-gray-100 px-2 py-1 text-[10px] text-gray-500">
+                                                                IMAGE HEADER
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {header?.format && header.format !== "IMAGE" && (
+                                                    <p className="mt-2 line-clamp-1 text-xs text-gray-500">
+                                                        Header: {header.text || header.format}
+                                                    </p>
+                                                )}
+
+                                                <p className="mt-2 line-clamp-5 whitespace-pre-wrap break-words text-xs leading-5 text-gray-600">
+                                                    {body?.text || "Message body available nahi hai."}
+                                                </p>
+
+                                                {footer?.text && (
+                                                    <p className="mt-2 line-clamp-1 text-[10px] text-gray-400">
+                                                        Footer: {footer.text}
+                                                    </p>
+                                                )}
+
+                                                {buttonsComponent?.buttons &&
+                                                    buttonsComponent.buttons.length > 0 && (
+                                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                                            {buttonsComponent.buttons.map(
+                                                                (button, index) => (
+                                                                    <span
+                                                                        key={`${template.id}-button-${index}`}
+                                                                        className="rounded-full border border-[#008069]/30 bg-white px-2 py-1 text-[10px] font-medium text-[#008069]"
+                                                                        title={`${button.type || "UNKNOWN"}${button.url ? ` · ${button.url}` : ""}`}
+                                                                    >
+                                                                        {button.text || "Button"}
+                                                                    </span>
+                                                                )
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                <span className="mt-auto pt-3 text-[10px] font-semibold text-[#008069]">
+                                                    View Campaigns →
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </section>
+                    ) : (
+                        <>
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4">
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold uppercase text-gray-500">
+                                        Selected Template
+                                    </p>
+                                    <h2 className="break-words text-lg font-bold text-gray-900">
+                                        {selectedTemplate.template_name}
+                                    </h2>
+                                    <p className="text-xs text-gray-500">
+                                        {selectedTemplate.language_code} · {selectedTemplate.category}
+                                    </p>
+                                </div>
+
                                 <button
                                     type="button"
-                                    onClick={() => void deleteSelectedCampaigns()}
-                                    disabled={!selectedIds.length || deleting || loading}
-                                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                    onClick={() => {
+                                        setSelectedTemplate(null);
+                                        setCampaigns([]);
+                                        setSelectedIds([]);
+                                        setError("");
+                                        setNotice("");
+                                        setSearch("");
+                                        setDateFrom("");
+                                        setDateTo("");
+                                    }}
+                                    className="shrink-0 rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-gray-50"
                                 >
-                                    <Trash2 className="h-4 w-4" />
-                                    {deleting
-                                        ? "Deleting..."
-                                        : `Delete Selected (${selectedIds.length})`}
+                                    ← Back to Templates
                                 </button>
                             </div>
-                        </div>
 
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[1150px] text-left text-sm">
-                                <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-                                    <tr>
-                                        <th className="px-4 py-3">
-                                            <button
-                                                type="button"
-                                                onClick={toggleVisibleCampaigns}
-                                                title="Select or deselect visible campaigns"
-                                                aria-label="Select or deselect visible campaigns"
-                                            >
-                                                {allVisibleSelected ? (
-                                                    <CheckSquare className="h-5 w-5" />
-                                                ) : (
-                                                    <Square className="h-5 w-5" />
-                                                )}
-                                            </button>
-                                        </th>
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <div className="rounded-xl border bg-white p-4">
+                                    <p className="text-sm text-gray-500">Campaigns loaded</p>
+                                    <p className="mt-2 text-2xl font-bold">
+                                        {campaigns.length.toLocaleString("en-IN")} / {totalCampaigns.toLocaleString("en-IN")}
+                                    </p>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Loaded campaigns / Total campaigns
+                                    </p>
+                                </div>
 
-                                        <th className="px-4 py-3">Created</th>
-                                        <th className="px-4 py-3">Approved Message Name</th>
-                                        <th className="px-4 py-3">Campaign Name</th>
-                                        <th className="px-4 py-3">Recipients</th>
-                                        <th className="px-4 py-3">Failed</th>
-                                        <th className="px-4 py-3">Accepted</th>
-                                        <th className="px-4 py-3">Delivered</th>
-                                        <th className="px-4 py-3">Read</th>
-                                        <th className="px-4 py-3 text-right">Cost (₹)</th>
+                                <div className="rounded-xl border bg-white p-4">
+                                    <p className="text-sm text-gray-500">Selected campaigns</p>
+                                    <p className="mt-2 text-2xl font-bold">
+                                        {selectedIds.length.toLocaleString("en-IN")}
+                                    </p>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        For bulk deletion
+                                    </p>
+                                </div>
 
-                                    </tr>
-                                </thead>
+                                <div className="rounded-xl border bg-white p-4">
+                                    <p className="text-sm text-gray-500">Visible campaigns</p>
+                                    <p className="mt-2 text-2xl font-bold">
+                                        {filteredCampaigns.length.toLocaleString("en-IN")}
+                                    </p>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        After filters
+                                    </p>
+                                </div>
+                            </div>
 
-                                <tbody className="divide-y">
-                                    {loading ? (
-                                        <tr>
-                                            <td
-                                                colSpan={10}
-                                                className="px-4 py-10 text-center text-gray-500"
-                                            >
-                                                Campaigns load ho rahi hain...
-                                            </td>
-                                        </tr>
-                                    ) : filteredCampaigns.length === 0 ? (
-                                        <tr>
-                                            <td
-                                                colSpan={10}
-                                                className="px-4 py-10 text-center text-gray-500"
-                                            >
-                                                Koi campaign nahi mili.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        filteredCampaigns.map((campaign) => (
-                                            <tr
-                                                key={campaign.id}
-                                                className={
-                                                    selectedIds.includes(campaign.id)
-                                                        ? "bg-red-50/50"
-                                                        : "hover:bg-gray-50"
-                                                }
-                                            >
-                                                <td className="px-4 py-3">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={selectedIds.includes(campaign.id)}
-                                                        onChange={() => toggleCampaign(campaign.id)}
-                                                        aria-label={`Select ${campaign.name}`}
-                                                        className="h-4 w-4 rounded"
-                                                    />
-                                                </td>
+                            <section className="overflow-hidden rounded-xl border bg-white">
+                                <div className="space-y-4 border-b p-4">
+                                    <h2 className="text-lg font-semibold text-gray-900">
+                                        Campaign History
+                                    </h2>
 
-                                                <td className="whitespace-nowrap px-4 py-3 text-gray-600">
-                                                    {formatDate(campaign.created_at)}
-                                                </td>
+                                    <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
+                                        {/* Campaign Search */}
+                                        <div className="relative min-w-0 flex-1">
+                                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
 
-                                                <td className="px-4 py-3">
-                                                    <span className="font-medium text-gray-700">
-                                                        {campaign.template_name || "—"}
-                                                    </span>
-                                                </td>
+                                            <input
+                                                value={search}
+                                                onChange={(event) => setSearch(event.target.value)}
+                                                placeholder="Campaign name search karein..."
+                                                className="h-10 w-full rounded-lg border py-2 pl-9 pr-3 text-sm"
+                                            />
+                                        </div>
 
-                                                <td className="px-4 py-3">
-                                                    <Link
-                                                        href={`/admin/whatsapp/campaign-analysis/${encodeURIComponent(campaign.id)}`}
-                                                        className="font-semibold text-green-700 hover:text-green-900 hover:underline"
+                                        {/* From Date */}
+                                        <label className="w-full text-sm text-gray-600 lg:w-44">
+                                            From
+                                            <input
+                                                type="date"
+                                                value={dateFrom}
+                                                onChange={(event) => setDateFrom(event.target.value)}
+                                                className="mt-1 block h-10 w-full rounded-lg border px-3 text-sm"
+                                            />
+                                        </label>
+
+                                        {/* To Date */}
+                                        <label className="w-full text-sm text-gray-600 lg:w-44">
+                                            To
+                                            <input
+                                                type="date"
+                                                value={dateTo}
+                                                onChange={(event) => setDateTo(event.target.value)}
+                                                className="mt-1 block h-10 w-full rounded-lg border px-3 text-sm"
+                                            />
+                                        </label>
+
+                                        {/* Delete Button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => void deleteSelectedCampaigns()}
+                                            disabled={!selectedIds.length || deleting || loading}
+                                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                            {deleting
+                                                ? "Deleting..."
+                                                : `Delete Selected (${selectedIds.length})`}
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[1150px] text-left text-sm">
+                                        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                            <tr>
+                                                <th className="px-4 py-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={toggleVisibleCampaigns}
+                                                        title="Select or deselect visible campaigns"
+                                                        aria-label="Select or deselect visible campaigns"
                                                     >
-                                                        {campaign.name}
-                                                    </Link>
-                                                </td>
+                                                        {allVisibleSelected ? (
+                                                            <CheckSquare className="h-5 w-5" />
+                                                        ) : (
+                                                            <Square className="h-5 w-5" />
+                                                        )}
+                                                    </button>
+                                                </th>
 
-                                                <td className="px-4 py-3">
-                                                    {Number(campaign.total_recipients ?? 0).toLocaleString("en-IN")}
-                                                </td>
-
-                                                <td className="px-4 py-3 font-semibold text-red-600">
-                                                    {Number(campaign.failed_count ?? 0).toLocaleString("en-IN")}
-                                                </td>
-
-                                                <td className="px-4 py-3">
-                                                    {Number(campaign.accepted_count ?? 0).toLocaleString("en-IN")}
-                                                </td>
-
-                                                <td className="px-4 py-3">
-                                                    {Number(campaign.delivered_count ?? 0).toLocaleString("en-IN")}
-                                                </td>
-
-                                                <td className="px-4 py-3 font-semibold text-green-600">
-                                                    {Number(campaign.read_count ?? 0).toLocaleString("en-IN")}
-                                                </td>
-                                                <td className="px-4 py-3 text-right font-semibold text-gray-800">
-                                                    ₹{Number(campaign.estimated_cost ?? 0).toFixed(2)}
-                                                </td>
+                                                <th className="px-4 py-3">Created</th>
+                                                <th className="px-4 py-3">Approved Message Name</th>
+                                                <th className="px-4 py-3">Campaign Name</th>
+                                                <th className="px-4 py-3">Recipients</th>
+                                                <th className="px-4 py-3">Failed</th>
+                                                <th className="px-4 py-3">Accepted</th>
+                                                <th className="px-4 py-3">Delivered</th>
+                                                <th className="px-4 py-3">Read</th>
+                                                <th className="px-4 py-3 text-right">Cost (₹)</th>
 
                                             </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
+                                        </thead>
 
-                        <div className="border-t px-4 py-3 text-xs text-gray-500">
-                            Showing {filteredCampaigns.length} of {campaigns.length} loaded
-                            campaigns.
-                        </div>
+                                        <tbody className="divide-y">
+                                            {loading ? (
+                                                <tr>
+                                                    <td
+                                                        colSpan={10}
+                                                        className="px-4 py-10 text-center text-gray-500"
+                                                    >
+                                                        Campaigns load ho rahi hain...
+                                                    </td>
+                                                </tr>
+                                            ) : filteredCampaigns.length === 0 ? (
+                                                <tr>
+                                                    <td
+                                                        colSpan={10}
+                                                        className="px-4 py-10 text-center text-gray-500"
+                                                    >
+                                                        Koi campaign nahi mili.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filteredCampaigns.map((campaign) => (
+                                                    <tr
+                                                        key={campaign.id}
+                                                        className={
+                                                            selectedIds.includes(campaign.id)
+                                                                ? "bg-red-50/50"
+                                                                : "hover:bg-gray-50"
+                                                        }
+                                                    >
+                                                        <td className="px-4 py-3">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={selectedIds.includes(campaign.id)}
+                                                                onChange={() => toggleCampaign(campaign.id)}
+                                                                aria-label={`Select ${campaign.name}`}
+                                                                className="h-4 w-4 rounded"
+                                                            />
+                                                        </td>
 
-                        {hasMore && (
-                            <div className="flex justify-center border-t p-4">
-                                <button
-                                    type="button"
-                                    onClick={() => void loadMoreCampaigns()}
-                                    disabled={loadingMore || loading}
-                                    className="inline-flex items-center gap-2 rounded-lg border border-green-700 px-6 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    <RefreshCw
-                                        className={`h-4 w-4 ${loadingMore ? "animate-spin" : ""}`}
-                                    />
-                                    {loadingMore ? "Loading..." : "Load More"}
-                                </button>
-                            </div>
-                        )}
-                    </section>
+                                                        <td className="whitespace-nowrap px-4 py-3 text-gray-600">
+                                                            {formatDate(campaign.created_at)}
+                                                        </td>
+
+                                                        <td className="px-4 py-3">
+                                                            <span className="font-medium text-gray-700">
+                                                                {campaign.template_name || "—"}
+                                                            </span>
+                                                        </td>
+
+                                                        <td className="px-4 py-3">
+                                                            <Link
+                                                                href={`/admin/whatsapp/campaign-analysis/${encodeURIComponent(campaign.id)}`}
+                                                                className="font-semibold text-green-700 hover:text-green-900 hover:underline"
+                                                            >
+                                                                {campaign.name}
+                                                            </Link>
+                                                        </td>
+
+                                                        <td className="px-4 py-3">
+                                                            {Number(campaign.total_recipients ?? 0).toLocaleString("en-IN")}
+                                                        </td>
+
+                                                        <td className="px-4 py-3 font-semibold text-red-600">
+                                                            {Number(campaign.failed_count ?? 0).toLocaleString("en-IN")}
+                                                        </td>
+
+                                                        <td className="px-4 py-3">
+                                                            {Number(campaign.accepted_count ?? 0).toLocaleString("en-IN")}
+                                                        </td>
+
+                                                        <td className="px-4 py-3">
+                                                            {Number(campaign.delivered_count ?? 0).toLocaleString("en-IN")}
+                                                        </td>
+
+                                                        <td className="px-4 py-3 font-semibold text-green-600">
+                                                            {Number(campaign.read_count ?? 0).toLocaleString("en-IN")}
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right font-semibold text-gray-800">
+                                                            ₹{Number(campaign.estimated_cost ?? 0).toFixed(2)}
+                                                        </td>
+
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div className="border-t px-4 py-3 text-xs text-gray-500">
+                                    Showing {filteredCampaigns.length} of {campaigns.length} loaded
+                                    campaigns.
+                                </div>
+
+                                {hasMore && (
+                                    <div className="flex justify-center border-t p-4">
+                                        <button
+                                            type="button"
+                                            onClick={() => void loadMoreCampaigns()}
+                                            disabled={loadingMore || loading}
+                                            className="inline-flex items-center gap-2 rounded-lg border border-green-700 px-6 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <RefreshCw
+                                                className={`h-4 w-4 ${loadingMore ? "animate-spin" : ""}`}
+                                            />
+                                            {loadingMore ? "Loading..." : "Load More"}
+                                        </button>
+                                    </div>
+                                )}
+                            </section>
+                        </>
+                    )}
                 </>
             )}
 
