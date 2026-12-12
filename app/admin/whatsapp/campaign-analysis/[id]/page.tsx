@@ -353,7 +353,7 @@ function ResultAnalysisSection({
 
         if (nodeRows.length === 0) return null;
 
-        
+
 
         const eligibleBasePhones = uniqueDelivered(basePhones);
 
@@ -408,7 +408,7 @@ function ResultAnalysisSection({
                 key={`${parentButtonId ?? "root"}-${nodeId}`}
                 className="space-y-3"
             >
-                
+
 
                 <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
                     <div className="overflow-x-auto">
@@ -660,6 +660,24 @@ function CampaignDetailsContent() {
     const params = useParams<{ id: string }>();
     const router = useRouter();
     const campaignId = params.id;
+    const campaignIds = useMemo(() => {
+    let decodedId = campaignId ?? "";
+
+    try {
+        decodedId = decodeURIComponent(decodedId);
+    } catch {
+        // Keep original value if decoding fails.
+    }
+
+    return Array.from(
+        new Set(
+            decodedId
+                .split(",")
+                .map((id) => id.trim())
+                .filter(Boolean)
+        )
+    );
+}, [campaignId]);
 
     const [campaign, setCampaign] = useState<Campaign | null>(null);
     const [templateName, setTemplateName] = useState("");
@@ -720,7 +738,7 @@ function CampaignDetailsContent() {
                 .select(
                     "id,campaign_id,contact_id,status,message_id,error_code,error_message,attempts,sent_at,delivered_at,read_at,created_at"
                 )
-                .eq("campaign_id", campaignId)
+                .in("campaign_id", campaignIds)
                 .order("created_at", { ascending: true })
                 .limit(5000);
 
@@ -851,33 +869,75 @@ function CampaignDetailsContent() {
         } finally {
             setRecipientLoading(false);
         }
-    }, [campaignId, recipientLoaded, recipientLoading]);
+    }, [campaignIds, recipientLoaded, recipientLoading]);
+
     const loadDetails = useCallback(async () => {
-        if (!campaignId) {
-            setError("Campaign ID URL mein nahi mili. Campaign History par jaakar Analyze par click karein.");
+        if (campaignIds.length === 0) {
+            setError("Campaign IDs URL mein nahi mili. Campaign History par jaakar campaigns select karein.");
             setLoading(false);
             return;
         }
 
         setLoading(true);
         setError("");
-        setError("");
 
         try {
-            const { data: campaignData, error: campaignError } = await supabase
+            const { data: campaignRows, error: campaignError } = await supabase
                 .from("whatsapp_campaigns")
                 .select(
                     "id,name,template_id,status,total_recipients,accepted_count,delivered_count,read_count,failed_count,estimated_cost,created_at,started_at,completed_at"
                 )
-                .eq("id", campaignId)
-                .single();
+                .in("id", campaignIds);
 
             if (campaignError) throw campaignError;
 
-            setCampaign(campaignData as Campaign);
-            setDeliveredPhones([]);
+            const selectedCampaigns = (campaignRows ?? []) as Campaign[];
 
-            // Result Analysis uses only recipients with a delivered timestamp.
+            if (selectedCampaigns.length !== campaignIds.length) {
+                throw new Error("Kuch selected campaigns nahi mil paye. Campaign History se dobara select karein.");
+            }
+
+            const templateIds = Array.from(
+                new Set(selectedCampaigns.map((item) => item.template_id))
+            );
+
+            if (templateIds.length !== 1) {
+                throw new Error("Combined analysis ke liye sabhi selected campaigns ka template ek hi hona chahiye.");
+            }
+
+            const primaryCampaign = selectedCampaigns[0];
+
+            const dateValues = (values: (string | null)[]) =>
+                values.filter((value): value is string => Boolean(value));
+
+            const startedDates = dateValues(selectedCampaigns.map((item) => item.started_at));
+            const completedDates = dateValues(selectedCampaigns.map((item) => item.completed_at));
+
+            const aggregateCampaign: Campaign = {
+                ...primaryCampaign,
+                id: campaignIds.join(","),
+                name: `${selectedCampaigns.length} Campaigns Combined`,
+                status: "Combined",
+                total_recipients: selectedCampaigns.reduce((sum, item) => sum + Number(item.total_recipients ?? 0), 0),
+                accepted_count: selectedCampaigns.reduce((sum, item) => sum + Number(item.accepted_count ?? 0), 0),
+                delivered_count: selectedCampaigns.reduce((sum, item) => sum + Number(item.delivered_count ?? 0), 0),
+                read_count: selectedCampaigns.reduce((sum, item) => sum + Number(item.read_count ?? 0), 0),
+                failed_count: selectedCampaigns.reduce((sum, item) => sum + Number(item.failed_count ?? 0), 0),
+                estimated_cost: selectedCampaigns.reduce((sum, item) => sum + Number(item.estimated_cost ?? 0), 0),
+                created_at: selectedCampaigns
+                    .map((item) => item.created_at)
+                    .sort()[0],
+                started_at: startedDates.sort()[0] ?? null,
+                completed_at: completedDates.sort()[completedDates.length - 1] ?? null,
+            };
+
+            setCampaign(aggregateCampaign);
+            setDeliveredPhones([]);
+            setBotAnalysis([]);
+            setBotClickUsers([]);
+            setBotSummary({ total_clicks: 0, unique_users: 0 });
+
+            // Collect delivered contacts from all selected campaigns.
             const deliveredContactIds = new Set<string>();
             const recipientBatchSize = 1000;
 
@@ -885,7 +945,7 @@ function CampaignDetailsContent() {
                 const { data: deliveredRows, error: deliveredError } = await supabase
                     .from("whatsapp_campaign_recipients")
                     .select("contact_id")
-                    .eq("campaign_id", campaignId)
+                    .in("campaign_id", campaignIds)
                     .not("delivered_at", "is", null)
                     .order("created_at", { ascending: true })
                     .range(offset, offset + recipientBatchSize - 1);
@@ -893,6 +953,7 @@ function CampaignDetailsContent() {
                 if (deliveredError) throw deliveredError;
 
                 const batchRows = deliveredRows ?? [];
+
                 batchRows.forEach((row) => {
                     if (row.contact_id) deliveredContactIds.add(row.contact_id as string);
                 });
@@ -920,47 +981,18 @@ function CampaignDetailsContent() {
                 });
             }
 
-            setDeliveredPhones(Array.from(deliveredPhoneSet));
+            const allDeliveredPhones = Array.from(deliveredPhoneSet);
+            setDeliveredPhones(allDeliveredPhones);
+
+            // Load the common template once.
             setTemplateName("");
             setTemplateComponents([]);
-            setBotAnalysis([]);
-            setBotSummary({
-                total_clicks: 0,
-                unique_users: 0,
-            });
-            if (campaignData.id) {
-                const { data: botData, error: botError } = await supabase.rpc(
-                    "get_whatsapp_campaign_bot_path_analysis",
-                    {
-                        p_campaign_id: campaignData.id,
-                    }
-                );
 
-                if (botError) throw botError;
-
-                setBotAnalysis((botData ?? []) as BotAnalysisRow[]);
-                const { data: summaryData, error: summaryError } = await supabase.rpc(
-                    "get_whatsapp_campaign_bot_summary",
-                    {
-                        p_campaign_id: campaignData.id,
-                    }
-                );
-
-                if (summaryError) throw summaryError;
-
-                setBotSummary(
-                    (summaryData?.[0] ?? {
-                        total_clicks: 0,
-                        unique_users: 0,
-                    }) as BotSummary
-                );
-            }
-
-            if (campaignData.template_id) {
+            if (primaryCampaign.template_id) {
                 const { data: templateData, error: templateError } = await supabase
                     .from("whatsapp_templates")
                     .select("template_name,components")
-                    .eq("id", campaignData.template_id)
+                    .eq("id", primaryCampaign.template_id)
                     .maybeSingle();
 
                 if (templateError) throw templateError;
@@ -974,35 +1006,117 @@ function CampaignDetailsContent() {
                     );
                 }
             }
-            const { data: clickUserData, error: clickUserError } = await supabase.rpc(
-                "get_whatsapp_campaign_bot_path_click_users",
-                {
-                    p_campaign_id: campaignId,
+
+            // Collect bot analysis and click users from every campaign.
+            const allBotRows: BotAnalysisRow[] = [];
+            const allClickUsers: BotClickUser[] = [];
+            let totalClicks = 0;
+
+            for (const id of campaignIds) {
+                const { data: botData, error: botError } = await supabase.rpc(
+                    "get_whatsapp_campaign_bot_path_analysis",
+                    { p_campaign_id: id }
+                );
+
+                if (botError) throw botError;
+
+                allBotRows.push(...((botData ?? []) as BotAnalysisRow[]));
+
+                const { data: summaryData, error: summaryError } = await supabase.rpc(
+                    "get_whatsapp_campaign_bot_summary",
+                    { p_campaign_id: id }
+                );
+
+                if (summaryError) throw summaryError;
+
+                totalClicks += Number(summaryData?.[0]?.total_clicks ?? 0);
+
+                const { data: clickUserData, error: clickUserError } = await supabase.rpc(
+                    "get_whatsapp_campaign_bot_path_click_users",
+                    { p_campaign_id: id }
+                );
+
+                if (clickUserError) throw clickUserError;
+
+                allClickUsers.push(...((clickUserData ?? []) as BotClickUser[]));
+            }
+
+            // Merge matching questions and buttons across campaigns.
+            const mergedRows = new Map<string, BotAnalysisRow>();
+
+            allBotRows.forEach((row) => {
+                const key = [
+                    row.node_id,
+                    row.parent_button_id ?? "root",
+                    row.button_id,
+                ].join("::");
+
+                const existing = mergedRows.get(key);
+
+                if (existing) {
+                    existing.total_clicks += Number(row.total_clicks ?? 0);
+                    existing.has_child_buttons =
+                        existing.has_child_buttons || row.has_child_buttons;
+                } else {
+                    mergedRows.set(key, { ...row });
                 }
+            });
+
+            const uniqueClickUsers = Array.from(
+                new Map(
+                    allClickUsers.map((user) => [user.inbound_id, user])
+                ).values()
             );
 
-            if (clickUserError) throw clickUserError;
+            // Calculate unique users across all selected campaigns.
+            mergedRows.forEach((row) => {
+                const phones = new Set(
+                    uniqueClickUsers
+                        .filter(
+                            (user) =>
+                                user.node_id === row.node_id &&
+                                user.button_id === row.button_id &&
+                                user.parent_button_id === row.parent_button_id
+                        )
+                        .map((user) => user.phone_number.replace(/\D/g, ""))
+                        .filter(Boolean)
+                );
 
-            setBotClickUsers((clickUserData ?? []) as BotClickUser[]);
+                row.unique_users = phones.size;
+            });
+
+            const uniqueSummaryUsers = new Set(
+                uniqueClickUsers
+                    .map((user) => user.phone_number.replace(/\D/g, ""))
+                    .filter(Boolean)
+            );
+
+            setBotAnalysis(Array.from(mergedRows.values()));
+            setBotClickUsers(uniqueClickUsers);
+            setBotSummary({
+                total_clicks: totalClicks,
+                unique_users: uniqueSummaryUsers.size,
+            });
 
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Campaign details load nahi ho sake."
+                    : "Combined campaign analysis load nahi ho saka."
             );
 
-            setRecipients([]);
+            setCampaign(null);
+            setBotAnalysis([]);
             setBotClickUsers([]);
             setDeliveredPhones([]);
-            
             setSelectedBotButton(null);
             setContactsById({});
             setLogs([]);
         } finally {
             setLoading(false);
         }
-    }, [campaignId]);
+    }, [campaignIds]);
+
 
     useEffect(() => {
         void loadDetails();

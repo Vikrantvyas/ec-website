@@ -698,18 +698,18 @@ function CampaignHistoryContent() {
                                             >
                                                 <div className="flex w-full items-start justify-between gap-1">
                                                     <div className="min-w-0">
-    <span className="block break-words text-sm font-semibold text-gray-800 group-hover:text-[#008069]">
-        {template.template_name}
-    </span>
+                                                        <span className="block break-words text-sm font-semibold text-gray-800 group-hover:text-[#008069]">
+                                                            {template.template_name}
+                                                        </span>
 
-    <span className="mt-1 block text-[10px] text-gray-500">
-        Created: {new Date(template.created_at).toLocaleDateString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-        })}
-    </span>
-</div>
+                                                        <span className="mt-1 block text-[10px] text-gray-500">
+                                                            Created: {new Date(template.created_at).toLocaleDateString("en-IN", {
+                                                                day: "2-digit",
+                                                                month: "short",
+                                                                year: "numeric",
+                                                            })}
+                                                        </span>
+                                                    </div>
 
                                                     <span className="shrink-0 rounded-full bg-green-100 px-1.5 py-0.5 text-[9px] font-semibold text-green-800">
                                                         Active
@@ -884,18 +884,35 @@ function CampaignHistoryContent() {
                                             />
                                         </label>
 
-                                        {/* Delete Button */}
-                                        <button
-                                            type="button"
-                                            onClick={() => void deleteSelectedCampaigns()}
-                                            disabled={!selectedIds.length || deleting || loading}
-                                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                        >
-                                            <Trash2 className="h-4 w-4" />
-                                            {deleting
-                                                ? "Deleting..."
-                                                : `Delete Selected (${selectedIds.length})`}
-                                        </button>
+                                        {/* Analyze Selected */}
+<button
+    type="button"
+    onClick={() => {
+        if (selectedIds.length === 0) return;
+
+        window.location.href = `/admin/whatsapp/campaign-analysis/${encodeURIComponent(
+            selectedIds.join(",")
+        )}`;
+    }}
+    disabled={!selectedIds.length || loading || deleting}
+    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+>
+    <BarChart3 className="h-4 w-4" />
+    Analyze Selected ({selectedIds.length})
+</button>
+
+{/* Delete Button */}
+<button
+    type="button"
+    onClick={() => void deleteSelectedCampaigns()}
+    disabled={!selectedIds.length || deleting || loading}
+    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+>
+    <Trash2 className="h-4 w-4" />
+    {deleting
+        ? "Deleting..."
+        : `Delete Selected (${selectedIds.length})`}
+</button>
                                     </div>
                                 </div>
 
