@@ -110,6 +110,11 @@ type BotSummary = {
     total_clicks: number;
     unique_users: number;
 };
+
+type DeliveredContact = {
+    id: string;
+    phone_number: string | null;
+};
 type DeliveryStatus =
     | "read"
     | "delivered"
@@ -624,6 +629,323 @@ function BotAnalysisSection({
     );
 }
 
+
+function ResultAnalysisSection({
+    rows,
+    clickUsers,
+    deliveredPhones,
+    expandedButtons,
+    onButtonClick,
+    onSendToInbox,
+}: {
+    rows: BotAnalysisRow[];
+    clickUsers: BotClickUser[];
+    deliveredPhones: string[];
+    expandedButtons: string[];
+    onButtonClick: (pathKey: string, nextNodeId: string | null) => void;
+    onSendToInbox: (phones: string[]) => void;
+}) {
+    if (rows.length === 0) {
+        return (
+            <section className="rounded-xl border bg-white p-4 md:p-5">
+                <h2 className="text-lg font-bold text-gray-900">Result Analysis</h2>
+                <p className="mt-2 text-sm text-gray-500">
+                    Is campaign ke liye button response data nahi mila.
+                </p>
+            </section>
+        );
+    }
+
+    const deliveredSet = new Set(
+        deliveredPhones.map((phone) => phone.replace(/\D/g, "")).filter(Boolean)
+    );
+
+    const rowsByNode = new Map<string, BotAnalysisRow[]>();
+    rows.forEach((row) => {
+        const current = rowsByNode.get(row.node_id) ?? [];
+        current.push(row);
+        rowsByNode.set(row.node_id, current);
+    });
+
+    const allNodeIds = Array.from(rowsByNode.keys());
+    const childNodeIds = new Set(
+        rows.map((row) => row.next_node_id).filter((id): id is string => Boolean(id))
+    );
+    const rootNodeIds = allNodeIds.filter((id) => !childNodeIds.has(id));
+
+    const uniqueDelivered = (phones: string[]) =>
+        Array.from(
+            new Map(
+                phones
+                    .map((phone) => [phone.replace(/\D/g, ""), phone] as const)
+                    .filter(([normalized]) => Boolean(normalized) && deliveredSet.has(normalized))
+            ).values()
+        );
+
+    const renderNode = (
+        nodeId: string,
+        parentButtonId: string | null,
+        basePhones: string[],
+        depth = 0,
+        path: string[] = []
+    ): React.ReactNode => {
+        if (path.includes(nodeId)) return null;
+
+        const nodeRows = (rowsByNode.get(nodeId) ?? []).filter(
+            (row) => row.parent_button_id === parentButtonId
+        );
+        if (nodeRows.length === 0) return null;
+
+        const nextPath = [...path, nodeId];
+        const question = nodeRows[0].question || "Bot Question";
+
+        const eligibleBasePhones = uniqueDelivered(basePhones);
+        const eligibleBaseSet = new Set(
+            eligibleBasePhones.map((phone) => phone.replace(/\D/g, ""))
+        );
+
+        const answeredPhones = new Set(
+            clickUsers
+                .filter(
+                    (user) =>
+                        user.node_id === nodeId &&
+                        user.parent_button_id === parentButtonId &&
+                        deliveredSet.has(user.phone_number.replace(/\D/g, "")) &&
+                        eligibleBaseSet.has(user.phone_number.replace(/\D/g, ""))
+                )
+                .map((user) => user.phone_number.replace(/\D/g, ""))
+        );
+
+        const notRepliedPhones = eligibleBasePhones.filter(
+            (phone) => !answeredPhones.has(phone.replace(/\D/g, ""))
+        );
+
+        const buttonColumns = nodeRows.map((row) => {
+            const pathKey = `${parentButtonId ?? "root"}:${nodeId}:${row.button_id}`;
+            const clickedUsers = clickUsers.filter(
+                (user) =>
+                    user.node_id === row.node_id &&
+                    user.button_id === row.button_id &&
+                    user.parent_button_id === row.parent_button_id &&
+                    deliveredSet.has(user.phone_number.replace(/\D/g, "")) &&
+                    eligibleBaseSet.has(user.phone_number.replace(/\D/g, ""))
+            );
+
+            const uniquePhones = Array.from(
+                new Map(
+                    clickedUsers
+                        .filter((user) => user.phone_number?.trim())
+                        .map((user) => [
+                            user.phone_number.replace(/\D/g, ""),
+                            user.phone_number,
+                        ] as const)
+                ).values()
+            );
+
+            return { row, pathKey, uniquePhones };
+        });
+
+        return (
+            <div
+                key={`${parentButtonId ?? "root"}-${nodeId}-${depth}`}
+                className={`space-y-3 ${depth > 0 ? "ml-3 border-l-2 border-green-200 pl-3 sm:ml-6 sm:pl-5" : ""}`}
+            >
+                <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+                    <div className="border-b bg-gray-50 px-4 py-3">
+                        <p className="whitespace-pre-wrap text-sm leading-6 text-gray-800">
+                            {question}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                            Delivered users: {number(eligibleBasePhones.length)}
+                            {" · "}
+                            Replied: {number(answeredPhones.size)}
+                            {" · "}
+                            Not Replied: {number(notRepliedPhones.length)}
+                        </p>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-max table-fixed text-left text-sm">
+                            <thead className="bg-white">
+                                <tr>
+                                    {buttonColumns.map(({ row, pathKey, uniquePhones }) => {
+                                        const isExpanded = expandedButtons.includes(pathKey);
+                                        return (
+                                            <th
+                                                key={pathKey}
+                                                className="w-64 min-w-64 border-b border-r px-3 py-3 align-top"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            onButtonClick(
+                                                                pathKey,
+                                                                row.has_child_buttons ? row.next_node_id : null
+                                                            )
+                                                        }
+                                                        disabled={!row.has_child_buttons || !row.next_node_id}
+                                                        className="flex min-w-0 items-center gap-1.5 text-left text-sm font-semibold text-gray-800 enabled:hover:text-green-700 disabled:cursor-default"
+                                                        title={row.button_name}
+                                                    >
+                                                        <span className="break-words">
+                                                            {row.button_name || "Unnamed Button"}
+                                                        </span>
+                                                        {row.has_child_buttons && (
+                                                            <span className="shrink-0 text-xs text-green-700">
+                                                                {isExpanded ? "−" : "+"}
+                                                            </span>
+                                                        )}
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onSendToInbox(uniquePhones)}
+                                                        disabled={uniquePhones.length === 0}
+                                                        title="Send users to WhatsApp Inbox"
+                                                        aria-label={`WhatsApp ${row.button_name}`}
+                                                        className="shrink-0 rounded p-1 text-[#008069] hover:bg-green-50 disabled:opacity-40"
+                                                    >
+                                                        <MessageCircle size={16} />
+                                                    </button>
+                                                </div>
+
+                                                <div className="mt-1 text-xs text-gray-500">
+                                                    {number(uniquePhones.length)} users
+                                                </div>
+                                            </th>
+                                        );
+                                    })}
+
+                                    <th className="w-64 min-w-64 border-b px-3 py-3 align-top">
+                                        <div className="flex items-center justify-between gap-2">
+    <span className="font-semibold text-orange-800">
+        Not Replied
+    </span>
+
+    <button
+        type="button"
+        onClick={() => onSendToInbox(notRepliedPhones)}
+        disabled={notRepliedPhones.length === 0}
+        title="Send Not Replied users to WhatsApp Inbox"
+        aria-label="WhatsApp Not Replied users"
+        className="shrink-0 rounded p-1 text-[#008069] hover:bg-green-50 disabled:opacity-40"
+    >
+        <MessageCircle size={16} />
+    </button>
+</div>
+
+<div className="mt-1 text-xs text-gray-500">
+    {number(notRepliedPhones.length)} users
+</div>
+                                    </th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                <tr>
+                                    {buttonColumns.map(({ pathKey, uniquePhones }) => (
+                                        <td
+                                            key={`${pathKey}-users`}
+                                            className="border-r p-2 align-top"
+                                        >
+                                            <div className="max-h-[360px] min-h-16 overflow-y-auto px-2 py-1">
+                                                {uniquePhones.length === 0 ? (
+                                                    <p className="py-3 text-center text-xs text-gray-400">
+                                                        No users
+                                                    </p>
+                                                ) : (
+                                                    uniquePhones.map((phone) => (
+                                                        <div
+                                                            key={`${pathKey}-${phone}`}
+                                                            className="break-all py-1 text-xs leading-5 text-gray-700"
+                                                        >
+                                                            {phone}
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </td>
+                                    ))}
+
+                                    <td className="p-2 align-top">
+                                        <div className="max-h-[360px] min-h-16 overflow-y-auto px-2 py-1">
+                                            {notRepliedPhones.length === 0 ? (
+                                                <p className="py-3 text-center text-xs text-gray-400">
+                                                    No users
+                                                </p>
+                                            ) : (
+                                                notRepliedPhones.map((phone) => (
+                                                    <div
+                                                        key={`not-replied-${nodeId}-${phone}`}
+                                                        className="break-all py-1 text-xs leading-5 text-gray-700"
+                                                    >
+                                                        {phone}
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                {buttonColumns.map(({ row, pathKey, uniquePhones }) => {
+                    if (
+                        !expandedButtons.includes(pathKey) ||
+                        !row.has_child_buttons ||
+                        !row.next_node_id
+                    ) {
+                        return null;
+                    }
+
+                    return (
+                        <div key={`${pathKey}-child`} className="space-y-2">
+                            {renderNode(
+                                row.next_node_id,
+                                row.button_id,
+                                uniquePhones,
+                                depth + 1,
+                                nextPath
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    };
+
+    return (
+        <section className="space-y-4 rounded-xl border bg-white p-4 md:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 className="text-lg font-bold text-gray-900">Result Analysis</h2>
+                    <p className="mt-1 text-xs text-gray-500">
+                        Button-wise unique delivered users. Har list mein scroll karke numbers dekhein.
+                    </p>
+                </div>
+                <span className="rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
+                    Delivered users: {number(uniqueDelivered(deliveredPhones).length)}
+                </span>
+            </div>
+
+            {deliveredPhones.length === 0 ? (
+                <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                    Delivered recipients nahi mile. Is campaign ke delivered_at records check karein.
+                </p>
+            ) : (
+                <div className="space-y-4">
+                    {(rootNodeIds.length ? rootNodeIds : allNodeIds).map((nodeId) =>
+                        renderNode(nodeId, null, deliveredPhones)
+                    )}
+                </div>
+            )}
+        </section>
+    );
+}
+
 function CampaignDetailsContent() {
     const params = useParams<{ id: string }>();
     const router = useRouter();
@@ -638,6 +960,7 @@ function CampaignDetailsContent() {
         unique_users: 0,
     });
     const [botClickUsers, setBotClickUsers] = useState<BotClickUser[]>([]);
+    const [deliveredPhones, setDeliveredPhones] = useState<string[]>([]);
     const [expandedBotButtons, setExpandedBotButtons] = useState<string[]>([]);
     const [selectedBotButton, setSelectedBotButton] = useState<string | null>(null);
     const [recipientExpanded, setRecipientExpanded] = useState(false);
@@ -837,6 +1160,52 @@ function CampaignDetailsContent() {
             if (campaignError) throw campaignError;
 
             setCampaign(campaignData as Campaign);
+            setDeliveredPhones([]);
+
+            // Result Analysis uses only recipients with a delivered timestamp.
+            const deliveredContactIds = new Set<string>();
+            const recipientBatchSize = 1000;
+
+            for (let offset = 0; ; offset += recipientBatchSize) {
+                const { data: deliveredRows, error: deliveredError } = await supabase
+                    .from("whatsapp_campaign_recipients")
+                    .select("contact_id")
+                    .eq("campaign_id", campaignId)
+                    .not("delivered_at", "is", null)
+                    .order("created_at", { ascending: true })
+                    .range(offset, offset + recipientBatchSize - 1);
+
+                if (deliveredError) throw deliveredError;
+
+                const batchRows = deliveredRows ?? [];
+                batchRows.forEach((row) => {
+                    if (row.contact_id) deliveredContactIds.add(row.contact_id as string);
+                });
+
+                if (batchRows.length < recipientBatchSize) break;
+            }
+
+            const deliveredPhoneSet = new Set<string>();
+            const deliveredIds = Array.from(deliveredContactIds);
+
+            for (let i = 0; i < deliveredIds.length; i += 100) {
+                const batch = deliveredIds.slice(i, i + 100);
+
+                const { data: deliveredContacts, error: deliveredContactsError } =
+                    await supabase
+                        .from("whatsapp_contacts")
+                        .select("id,phone_number")
+                        .in("id", batch);
+
+                if (deliveredContactsError) throw deliveredContactsError;
+
+                (deliveredContacts ?? []).forEach((contact) => {
+                    const phone = (contact as DeliveredContact).phone_number?.trim();
+                    if (phone) deliveredPhoneSet.add(phone);
+                });
+            }
+
+            setDeliveredPhones(Array.from(deliveredPhoneSet));
             setTemplateName("");
             setTemplateComponents([]);
             setBotAnalysis([]);
@@ -910,6 +1279,7 @@ function CampaignDetailsContent() {
 
             setRecipients([]);
             setBotClickUsers([]);
+            setDeliveredPhones([]);
             setExpandedBotButtons([]);
             setSelectedBotButton(null);
             setContactsById({});
@@ -1167,6 +1537,14 @@ function CampaignDetailsContent() {
                             </div>
                         </div>
                     </div>
+                    <ResultAnalysisSection
+                        rows={botAnalysis}
+                        clickUsers={botClickUsers}
+                        deliveredPhones={deliveredPhones}
+                        expandedButtons={expandedBotButtons}
+                        onButtonClick={handleBotButtonClick}
+                        onSendToInbox={handleSendBotUsersToInbox}
+                    />
                     <BotAnalysisSection
                         rows={botAnalysis}
                         summary={botSummary}
