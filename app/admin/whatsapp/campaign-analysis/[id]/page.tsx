@@ -995,7 +995,7 @@ function CampaignDetailsContent() {
             setRecipients([]);
             setBotClickUsers([]);
             setDeliveredPhones([]);
-            setExpandedBotButtons([]);
+            
             setSelectedBotButton(null);
             setContactsById({});
             setLogs([]);
