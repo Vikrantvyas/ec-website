@@ -146,23 +146,23 @@ export default function MemePanel({
     };
 
     return (
-        <div
-            className="
-                w-[180px]
-                h-full
-                shrink-0
-                bg-white
-                border
-                shadow
-                flex
-                flex-col
-                overflow-hidden
-            "
-        >
+       <div
+    className="
+        w-full
+        h-[112px]
+        shrink-0
+        bg-white
+        border
+        shadow
+        flex
+        flex-col
+        overflow-hidden
+    "
+>
 
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-2">
+            <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden p-2">
                 {loading ? (
                     <div className="h-full flex items-center justify-center text-sm text-gray-400">
                         Loading...
@@ -172,14 +172,14 @@ export default function MemePanel({
                         No Reaction Memes
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 gap-1">
+                    <div className="flex w-max h-full gap-2">
                         {memes.map((meme) => (
                             <div
                                 key={meme.id}
-                                className="overflow-hidden"
+                                className="w-[180px] h-full shrink-0 overflow-hidden"
                             >
                                 <div
-                                    className="relative h-[95px] bg-gray-50 cursor-pointer hover:ring-2 hover:ring-blue-400"
+                                    className="relative h-[88px] bg-gray-50 cursor-pointer hover:ring-2 hover:ring-blue-400"
                                     title={meme.name}
                                     onClick={() => {
                                         const mediaPath = getMediaPath(meme);

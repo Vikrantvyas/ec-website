@@ -8,7 +8,7 @@ import MainBoard from "@/app/components/admin/english/MainBoard";
 import Controls from "@/app/components/admin/english/Controls";
 import MemePanel from "@/app/components/admin/english/MemePanel";
 import DemoShowcase from "@/app/components/admin/english/DemoShowcase";
-
+import ZoomParticipants from "@/app/components/admin/english/ZoomParticipants";
 export default function EnglishPage() {
 
   const [courses, setCourses] = useState<any[]>([]);
@@ -730,7 +730,7 @@ export default function EnglishPage() {
       />
       <div className="flex-1 flex items-start pl-3 pt-1 gap-3 min-w-0 overflow-hidden">
 
-        <div className="flex flex-col gap-2 shrink-0">
+        <div className="flex flex-col gap-2 flex-1 min-w-0">
 
           <div
             className="bg-white border shadow flex flex-col overflow-hidden"
@@ -840,17 +840,20 @@ export default function EnglishPage() {
             setShowImages={setShowImages}
           />
 
+          <MemePanel
+            onSelectMeme={(meme: any) => {
+              setSelectedReactionMeme((prev: any) =>
+                prev?.id === meme.id ? null : meme
+              );
+            }}
+          />
+
         </div>
-
-        <MemePanel
-          onSelectMeme={(meme: any) => {
-            setSelectedReactionMeme((prev: any) =>
-              prev?.id === meme.id ? null : meme
-            );
-          }}
-        />
-
+        <ZoomParticipants />
       </div>
+
+ 
+
     </div>
   );
 }
