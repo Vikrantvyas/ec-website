@@ -284,16 +284,16 @@ function MetricCard({
 
 function ResultAnalysisSection({
     rows,
-    deliveredCount,
     templateBody,
     campaignIds,
     onSendToInbox,
+    onSendToCampaign,
 }: {
     rows: BotAnalysisRow[];
-    deliveredCount: number;
     templateBody: string;
     campaignIds: string[];
     onSendToInbox: (phones: string[]) => void;
+    onSendToCampaign: (phones: string[]) => void;
 }) {
     const [navigationStack, setNavigationStack] = useState<
         {
@@ -304,6 +304,7 @@ function ResultAnalysisSection({
     >([]);
 
     const [phoneList, setPhoneList] = useState<{
+
         key: string;
         title: string;
         kind: "users" | "not_replied";
@@ -313,7 +314,27 @@ function ResultAnalysisSection({
         loading: boolean;
         error: string;
     } | null>(null);
+    const [sendingKey, setSendingKey] = useState<string | null>(null);
+    const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+    const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
+    useEffect(() => {
+        if (!openMenuKey) return;
 
+        const handleOutsideClick = (event: MouseEvent) => {
+            if (
+                event.target instanceof Element &&
+                !event.target.closest("[data-whatsapp-row-menu]")
+            ) {
+                setOpenMenuKey(null);
+            }
+        };
+
+        document.addEventListener("mousedown", handleOutsideClick);
+
+        return () => {
+            document.removeEventListener("mousedown", handleOutsideClick);
+        };
+    }, [openMenuKey]);
     const rowsByNode = new Map<string, BotAnalysisRow[]>();
 
     rows.forEach((row) => {
@@ -508,16 +529,7 @@ function ResultAnalysisSection({
                             </button>
                         )}
 
-                    {phoneList.totalCount > 0 && (
-                        <button
-                            type="button"
-                            disabled={phoneList.loading}
-                            onClick={() => void sendAllToInbox()}
-                            className="block text-xs font-semibold text-green-700 hover:underline disabled:opacity-50"
-                        >
-                            Send All to Inbox
-                        </button>
-                    )}
+
                 </div>
             </div>
         );
@@ -601,7 +613,96 @@ function ResultAnalysisSection({
             );
         }
     };
+    const sendRowToDestination = async (
+        row: BotAnalysisRow,
+        kind: "users" | "not_replied",
+        destination: "inbox" | "campaign"
+    ) => {
+        const key =
+            kind === "users"
+                ? `${getPathKey(row)}::users::${row.button_id}`
+                : `${getPathKey(row)}::not_replied::all`;
 
+        if (sendingKey) return;
+
+        setSendingKey(key);
+
+        try {
+            const allPhones: string[] = [];
+            let offset = 0;
+            let totalCount = 0;
+
+            while (offset === 0 || offset < totalCount) {
+                const rpcName =
+                    kind === "users"
+                        ? "get_whatsapp_campaigns_bot_path_click_phones"
+                        : "get_whatsapp_campaigns_bot_path_not_replied_phones";
+
+                const rpcArgs =
+                    kind === "users"
+                        ? {
+                            p_campaign_ids: campaignIds,
+                            p_node_id: row.node_id,
+                            p_parent_node_id: row.parent_node_id,
+                            p_parent_button_id: row.parent_button_id,
+                            p_button_id: row.button_id,
+                            p_limit: 100,
+                            p_offset: offset,
+                        }
+                        : {
+                            p_campaign_ids: campaignIds,
+                            p_node_id: row.node_id,
+                            p_parent_node_id: row.parent_node_id,
+                            p_parent_button_id: row.parent_button_id,
+                            p_limit: 100,
+                            p_offset: offset,
+                        };
+
+                const { data, error } = await supabase.rpc(rpcName, rpcArgs);
+
+                if (error) throw error;
+
+                const result = (data ?? []) as {
+                    phone_number: string;
+                    total_count: number;
+                }[];
+
+                if (offset === 0) {
+                    totalCount = Number(result[0]?.total_count ?? 0);
+                }
+
+                allPhones.push(
+                    ...result.map((item) => item.phone_number).filter(Boolean)
+                );
+
+                if (result.length === 0) break;
+
+                offset += result.length;
+            }
+
+            const uniquePhones = Array.from(new Set(allPhones));
+
+            if (uniquePhones.length > 0) {
+                if (destination === "inbox") {
+                    onSendToInbox(uniquePhones);
+                } else {
+                    onSendToCampaign(uniquePhones);
+                }
+            } else {
+                window.alert("Is selection mein koi mobile number nahi mila.");
+            }
+        } catch (err) {
+            console.error("Send numbers failed:", err);
+            window.alert(
+                err instanceof Error
+                    ? err.message
+                    : "Numbers load nahi ho sake."
+            );
+        } finally {
+            setSendingKey(null);
+            setOpenMenuKey(null);
+        }
+    };
     const renderNode = (
         nodeId: string,
         parentNodeId: string | null,
@@ -668,22 +769,100 @@ function ResultAnalysisSection({
                                                 )}
                                         </button>
 
-                                        <div className="mt-2 flex items-center gap-2 text-xs">
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    void loadPhonePage(row, "users", 0, true)
-                                                }
-                                                className="font-semibold text-blue-700 hover:underline"
-                                            >
-                                                {number(row.unique_users)} Users
-                                            </button>
+                                        <div className="mt-2 flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 text-xs">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        void loadPhonePage(row, "users", 0, true)
+                                                    }
+                                                    className="font-semibold text-blue-700 hover:underline"
+                                                >
+                                                    {number(row.unique_users)} Users
+                                                </button>
 
-                                            <span className="text-gray-400">|</span>
+                                                <span className="text-gray-400">|</span>
 
-                                            <span className="text-gray-500">
-                                                {number(row.total_clicks)} Clicks
-                                            </span>
+                                                <span className="text-gray-500">
+                                                    {number(row.total_clicks)} Clicks
+                                                </span>
+                                            </div>
+
+                                            <div
+    className="relative shrink-0"
+    data-whatsapp-row-menu
+>
+                                                <button
+                                                    type="button"
+                                                    title="WhatsApp Actions"
+                                                    aria-label="WhatsApp Actions"
+                                                    disabled={sendingKey !== null}
+                                                    onClick={(event) => {
+                                                        const key = `${getPathKey(row)}::users::${row.button_id}`;
+
+                                                        if (openMenuKey === key) {
+                                                            setOpenMenuKey(null);
+                                                            return;
+                                                        }
+
+                                                        const rect = event.currentTarget.getBoundingClientRect();
+
+                                                        setMenuPosition({
+                                                            top: rect.bottom + 6,
+                                                            left: Math.max(8, rect.right - 180),
+                                                        });
+
+                                                        setOpenMenuKey(key);
+                                                    }}
+                                                    className="rounded-md p-1.5 text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-40"
+                                                >
+                                                    {sendingKey ===
+                                                        `${getPathKey(row)}::users::${row.button_id}` ? (
+                                                        <RefreshCw className="h-4 w-4 animate-spin" />
+                                                    ) : (
+                                                        <MessageCircle className="h-4 w-4" />
+                                                    )}
+                                                </button>
+
+                                                {openMenuKey ===
+                                                    `${getPathKey(row)}::users::${row.button_id}` && (
+                                                        <div
+                                                            className="fixed z-[9999] w-44 rounded-lg border border-gray-200 bg-white p-1.5 shadow-xl"
+                                                            style={{
+                                                                top: menuPosition.top,
+                                                                left: menuPosition.left,
+                                                            }}
+                                                        >
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void sendRowToDestination(
+                                                                        row,
+                                                                        "users",
+                                                                        "inbox"
+                                                                    )
+                                                                }
+                                                                className="w-full rounded-md px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-700"
+                                                            >
+                                                                Open Inbox
+                                                            </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    void sendRowToDestination(
+                                                                        row,
+                                                                        "users",
+                                                                        "campaign"
+                                                                    )
+                                                                }
+                                                                className="w-full rounded-md px-3 py-2 text-left text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-700"
+                                                            >
+                                                                Make New Campaign
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                            </div>
                                         </div>
 
                                         {renderPhoneList(
@@ -720,7 +899,7 @@ function ResultAnalysisSection({
                     </table>
                 </div>
 
-               
+
             </section>
         );
     };
@@ -741,7 +920,7 @@ function ResultAnalysisSection({
     return (
         <section className="space-y-4 rounded-xl border bg-white p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-28 min-h-28 min-w-0 items-start gap-3">
                     {activeLevel && (
                         <button
                             type="button"
@@ -757,7 +936,7 @@ function ResultAnalysisSection({
                         </button>
                     )}
 
-                    <h2 className="whitespace-pre-wrap text-base font-bold leading-7 text-gray-900">
+                    <h2 className="h-full min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap pr-2 text-base font-bold leading-7 text-gray-900">
                         {activeLevel
                             ? (
                                 rowsByNode.get(activeLevel.nodeId)?.find(
@@ -770,9 +949,7 @@ function ResultAnalysisSection({
                     </h2>
                 </div>
 
-                <span className="rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-800">
-                    Delivered users: {number(deliveredCount)}
-                </span>
+
             </div>
 
             <div className="space-y-4">
@@ -1274,6 +1451,25 @@ function CampaignDetailsContent() {
 
         router.push("/admin/whatsapp/inbox?source=bot-analysis");
     };
+
+    const handleSendBotUsersToCampaign = (phones: string[]) => {
+        const uniquePhones = [
+            ...new Set(
+                phones
+                    .map((phone) => phone.replace(/\D/g, ""))
+                    .filter(Boolean)
+            ),
+        ];
+
+        if (uniquePhones.length === 0) return;
+
+        sessionStorage.setItem(
+            "ec_whatsapp_bot_analysis_phones",
+            JSON.stringify(uniquePhones)
+        );
+
+        router.push("/admin/whatsapp");
+    };
     const sortLabel = (key: SortKey) =>
         sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : " ↕";
 
@@ -1384,10 +1580,10 @@ function CampaignDetailsContent() {
                     </div>
                     <ResultAnalysisSection
                         rows={botAnalysis}
-                        deliveredCount={counts.delivered}
                         templateBody={templateBody}
                         campaignIds={campaignIds}
                         onSendToInbox={handleSendBotUsersToInbox}
+                        onSendToCampaign={handleSendBotUsersToCampaign}
                     />
 
 
