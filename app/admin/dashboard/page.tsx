@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -26,10 +25,10 @@ import {
   Bot,
   FileText,
   Clock,
+  Video,
 } from "lucide-react";
 
 export default function AdminDashboard() {
-
   const router = useRouter();
   const { permissions, role } = usePermissions();
 
@@ -54,9 +53,11 @@ export default function AdminDashboard() {
     { name: "English", href: "/admin/english", icon: BookOpen },
     { name: "User", href: "/admin/users", icon: User },
 
+    // Reports
     { name: "Reports", href: "/admin/reports", icon: FileBarChart },
     { name: "Meta Report", href: "/admin/meta-report", icon: BarChart3 },
     { name: "Demo Planner", href: "/admin/demo-planner", icon: Clock },
+    { name: "Zoom Meeting", href: "/admin/zoom-meeting", icon: Video },
 
     // WhatsApp
     { name: "WhatsApp", href: "/admin/whatsapp", icon: MessageCircle },
@@ -68,7 +69,6 @@ export default function AdminDashboard() {
 
     // Masters and Settings
     { name: "Masters", href: "/admin/masters", icon: Database },
-
     { name: "Roles", href: "/admin/roles", icon: ShieldCheck },
     { name: "Settings", href: "/admin/settings", icon: Settings },
   ];
@@ -81,44 +81,39 @@ export default function AdminDashboard() {
     : menu.filter((item) => permissions.includes(item.name));
 
   return (
-
     <div className="p-6">
-
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4">
-
         {visibleMenu.map((item, index) => {
-
           const Icon = item.icon;
 
           return (
-
             <div
               key={index}
               onClick={() => router.push(item.href)}
               className="cursor-pointer bg-white rounded-xl shadow hover:shadow-md transition p-4 flex flex-col items-center justify-center text-center"
             >
-
               <Icon
-                className={`w-8 h-8 mb-2 ${["WhatsApp", "Inbox", "Bots", "Templates", "Campaign Report", "Opt-out Phrases"].includes(item.name)
-                  ? "text-green-600"
-                  : "text-blue-600"
-                  }`}
+                className={`w-8 h-8 mb-2 ${
+                  [
+                    "WhatsApp",
+                    "Inbox",
+                    "Bots",
+                    "Templates",
+                    "Campaign Report",
+                    "Opt-out Phrases",
+                  ].includes(item.name)
+                    ? "text-green-600"
+                    : "text-blue-600"
+                }`}
               />
 
               <div className="text-sm font-medium">
                 {item.name}
               </div>
-
             </div>
-
           );
-
         })}
-
       </div>
-
     </div>
-
   );
-
 }

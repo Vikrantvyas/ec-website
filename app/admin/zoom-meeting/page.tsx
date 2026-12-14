@@ -3,6 +3,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { usePermissions } from "@/lib/permissionsContext";
 import {
     CalendarDays,
     Clock3,
@@ -15,6 +16,7 @@ import {
     Pencil,
     Check,
     X,
+    Trash2,
 } from "lucide-react";
 
 type ZoomSession = {
@@ -118,6 +120,8 @@ function getSessionDuration(session: ZoomSession) {
 }
 
 export default function ZoomMeetingReportPage() {
+    const { role } = usePermissions();
+    const isSuperAdmin = role?.trim().toLowerCase() === "super admin";
     const [selectedDate, setSelectedDate] = useState(getISTDate());
     const [sessions, setSessions] = useState<ZoomSession[]>([]);
     const [allMeetingSessions, setAllMeetingSessions] = useState<ZoomSession[]>([]);
@@ -139,6 +143,10 @@ export default function ZoomMeetingReportPage() {
     const [editingNameValue, setEditingNameValue] = useState("");
     const [savingName, setSavingName] = useState(false);
     const [nameEditMessage, setNameEditMessage] = useState("");
+    const [studentToDelete, setStudentToDelete] = useState<StudentSummary | null>(null);
+    const [deletingStudent, setDeletingStudent] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
+    const [deleteSuccess, setDeleteSuccess] = useState("");
 
     const startNameEdit = (session: ZoomSession) => {
         setEditingNameSessionId(session.id);
@@ -193,6 +201,33 @@ export default function ZoomMeetingReportPage() {
         setEditingNameValue("");
         setNameEditMessage(`Name updated to ${newName} in this meeting.`);
         setSavingName(false);
+    };
+
+    const deleteStudentGlobally = async () => {
+        if (!studentToDelete || deletingStudent) return;
+
+        setDeletingStudent(true);
+        setDeleteError("");
+        setDeleteSuccess("");
+
+        const { error: rpcError } = await supabase.rpc(
+            "delete_zoom_student_globally",
+            { p_student_name: studentToDelete.participant_name }
+        );
+
+        if (rpcError) {
+            console.error("ZOOM GLOBAL STUDENT DELETE ERROR:", rpcError);
+            setDeleteError(rpcError.message || "Student delete failed.");
+            setDeletingStudent(false);
+            return;
+        }
+
+        const deletedName = studentToDelete.participant_name;
+        setStudentToDelete(null);
+        setExpandedStudent(null);
+        setDeleteSuccess(`${deletedName} and their Zoom attendance records have been deleted from all meetings.`);
+        setDeletingStudent(false);
+        await fetchReport(true);
     };
 
     const fetchReport = useCallback(async (manual = false) => {
@@ -463,6 +498,18 @@ export default function ZoomMeetingReportPage() {
                     </div>
                 )}
 
+                {deleteSuccess && (
+                    <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+                        {deleteSuccess}
+                    </div>
+                )}
+
+                {deleteError && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                        {deleteError}
+                    </div>
+                )}
+
                 {/* SUMMARY CARDS */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 
@@ -612,7 +659,7 @@ export default function ZoomMeetingReportPage() {
                                         <th className="px-4 py-3">Join Count</th>
                                         <th className="px-4 py-3">Total Duration</th>
                                         <th className="px-4 py-3">Last Join</th>
-                                        <th className="px-4 py-3">Details</th>
+                                        <th className="px-4 py-3">Actions</th>
                                     </tr>
                                 </thead>
 
@@ -647,25 +694,42 @@ export default function ZoomMeetingReportPage() {
                                                 </td>
 
                                                 <td className="px-4 py-3">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            setExpandedStudent(
-                                                                expandedStudent === student.participant_id
-                                                                    ? null
-                                                                    : student.participant_id
-                                                            )
-                                                        }
-                                                        className="flex items-center gap-1 text-blue-600 hover:text-blue-800"
-                                                    >
-                                                        {expandedStudent === student.participant_id
-                                                            ? "Hide"
-                                                            : "View"}
+                                                    <div className="flex items-center gap-3">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setExpandedStudent(
+                                                                    expandedStudent === student.participant_id
+                                                                        ? null
+                                                                        : student.participant_id
+                                                                )
+                                                            }
+                                                            className="flex items-center gap-1 text-blue-600 hover:text-blue-800"
+                                                        >
+                                                            {expandedStudent === student.participant_id
+                                                                ? "Hide"
+                                                                : "View"}
 
-                                                        {expandedStudent === student.participant_id
-                                                            ? <ChevronUp size={15} />
-                                                            : <ChevronDown size={15} />}
-                                                    </button>
+                                                            {expandedStudent === student.participant_id
+                                                                ? <ChevronUp size={15} />
+                                                                : <ChevronDown size={15} />}
+                                                        </button>
+
+                                                        {isSuperAdmin && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setDeleteError("");
+                                                                    setStudentToDelete(student);
+                                                                }}
+                                                                title="Delete this student from all Zoom meetings"
+                                                                className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                                Delete
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </td>
                                             </tr>
 
@@ -1011,6 +1075,69 @@ export default function ZoomMeetingReportPage() {
                     )}
 
                 </div>
+
+                {studentToDelete && isSuperAdmin && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="zoom-global-delete-title"
+                            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+                        >
+                            <div className="mb-3 flex items-center gap-2 text-red-600">
+                                <Trash2 size={21} />
+                                <h2 id="zoom-global-delete-title" className="text-lg font-bold">
+                                    Delete Student Permanently?
+                                </h2>
+                            </div>
+
+                            <p className="text-sm text-gray-700">
+                                You are about to permanently delete all Zoom attendance records for:
+                            </p>
+                            <p className="my-3 rounded-lg bg-gray-50 p-3 text-base font-semibold text-gray-900">
+                                {studentToDelete.participant_name}
+                            </p>
+
+                            <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-gray-600">
+                                <li>All attendance sessions from every meeting will be deleted.</li>
+                                <li>The student's live participant record will also be deleted.</li>
+                                <li>All join, leave and duration records for this name will be removed.</li>
+                                <li>This action is permanent and cannot be undone.</li>
+                            </ul>
+
+                            {deleteError && (
+                                <p className="mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700">
+                                    {deleteError}
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!deletingStudent) {
+                                            setStudentToDelete(null);
+                                            setDeleteError("");
+                                        }
+                                    }}
+                                    disabled={deletingStudent}
+                                    className="rounded-lg border px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => void deleteStudentGlobally()}
+                                    disabled={deletingStudent}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Trash2 size={15} />
+                                    {deletingStudent ? "Deleting..." : "Yes, Delete Everywhere"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* FOOTER */}
                 <div className="text-right text-xs text-gray-400">

@@ -93,9 +93,7 @@ export default function ZoomParticipants() {
                     ) : participants.length === 0 ? (
                         <div className="px-4 py-6 text-center">
                             <p className="text-sm font-medium text-gray-700">No participants right now</p>
-                            <p className="mt-1 text-xs text-gray-500">
-                                Meeting join karte hi naam yahan dikh jayega.
-                            </p>
+                           
                         </div>
                     ) : (
                         <ul className="divide-y divide-gray-100">
