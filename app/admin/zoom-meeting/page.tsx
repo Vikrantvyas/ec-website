@@ -147,6 +147,13 @@ export default function ZoomMeetingReportPage() {
     const [deletingStudent, setDeletingStudent] = useState(false);
     const [deleteError, setDeleteError] = useState("");
     const [deleteSuccess, setDeleteSuccess] = useState("");
+    const [meetingStudentToDelete, setMeetingStudentToDelete] = useState<{
+        meeting_uuid: string;
+        meeting_id: string;
+        meeting_topic: string;
+        student_name: string;
+    } | null>(null);
+    const [deletingMeetingStudent, setDeletingMeetingStudent] = useState(false);
 
     const startNameEdit = (session: ZoomSession) => {
         setEditingNameSessionId(session.id);
@@ -227,6 +234,39 @@ export default function ZoomMeetingReportPage() {
         setExpandedStudent(null);
         setDeleteSuccess(`${deletedName} and their Zoom attendance records have been deleted from all meetings.`);
         setDeletingStudent(false);
+        await fetchReport(true);
+    };
+
+    const deleteStudentFromMeeting = async () => {
+        if (!meetingStudentToDelete || deletingMeetingStudent) return;
+
+        setDeletingMeetingStudent(true);
+        setDeleteError("");
+        setDeleteSuccess("");
+
+        const { error: rpcError } = await supabase.rpc(
+            "delete_zoom_student_from_meeting",
+            {
+                p_meeting_uuid: meetingStudentToDelete.meeting_uuid,
+                p_student_name: meetingStudentToDelete.student_name,
+            }
+        );
+
+        if (rpcError) {
+            console.error("ZOOM MEETING STUDENT DELETE ERROR:", rpcError);
+            setDeleteError(rpcError.message || "Student delete from meeting failed.");
+            setDeletingMeetingStudent(false);
+            return;
+        }
+
+        const deletedName = meetingStudentToDelete.student_name;
+        const meetingTopic = meetingStudentToDelete.meeting_topic;
+        setMeetingStudentToDelete(null);
+        setExpandedMeetingStudent(null);
+        setDeleteSuccess(
+            `${deletedName}'s attendance sessions have been deleted from ${meetingTopic} only. Other meetings are unchanged.`
+        );
+        setDeletingMeetingStudent(false);
         await fetchReport(true);
     };
 
@@ -904,7 +944,7 @@ export default function ZoomMeetingReportPage() {
                                                                                     <button type="button" onClick={() => startNameEdit(firstSession)} title="Edit student name in this meeting" className="rounded p-1 text-blue-600 hover:bg-blue-50"><Pencil size={14} /></button>
                                                                                 )}
                                                                             </div>
-                                                                            <div className="flex items-center gap-3 text-sm">
+                                                                            <div className="flex flex-wrap items-center gap-3 text-sm">
                                                                                 <span className="text-gray-600">Sessions: <strong>{studentGroup.sessions.length}</strong></span>
                                                                                 <button
                                                                                     type="button"
@@ -914,6 +954,25 @@ export default function ZoomMeetingReportPage() {
                                                                                     {isStudentExpanded ? "Hide Sessions" : "View Sessions"}
                                                                                     {isStudentExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                                                                                 </button>
+                                                                                {isSuperAdmin && (
+                                                                                    <button
+                                                                                        type="button"
+                                                                                        onClick={() => {
+                                                                                            setDeleteError("");
+                                                                                            setMeetingStudentToDelete({
+                                                                                                meeting_uuid: meeting.meeting_uuid,
+                                                                                                meeting_id: meeting.meeting_id,
+                                                                                                meeting_topic: meeting.meeting_topic,
+                                                                                                student_name: studentGroup.name,
+                                                                                            });
+                                                                                        }}
+                                                                                        className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-red-600 hover:bg-red-50"
+                                                                                        title="Delete this student only from this meeting"
+                                                                                    >
+                                                                                        <Trash2 size={14} />
+                                                                                        Delete
+                                                                                    </button>
+                                                                                )}
                                                                             </div>
                                                                         </div>
                                                                         {isStudentExpanded && studentGroup.sessions.map((session, index) => (
@@ -1075,6 +1134,76 @@ export default function ZoomMeetingReportPage() {
                     )}
 
                 </div>
+
+                {meetingStudentToDelete && isSuperAdmin && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                        <div
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="zoom-meeting-student-delete-title"
+                            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+                        >
+                            <div className="mb-3 flex items-center gap-2 text-red-600">
+                                <Trash2 size={21} />
+                                <h2 id="zoom-meeting-student-delete-title" className="text-lg font-bold">
+                                    Delete Student From This Meeting?
+                                </h2>
+                            </div>
+
+                            <p className="text-sm text-gray-700">
+                                You are about to permanently delete this student's attendance from one specific Zoom meeting:
+                            </p>
+                            <div className="my-3 space-y-2 rounded-lg bg-gray-50 p-3">
+                                <div>
+                                    <p className="text-xs text-gray-500">Student</p>
+                                    <p className="font-semibold text-gray-900">{meetingStudentToDelete.student_name}</p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-500">Meeting</p>
+                                    <p className="font-semibold text-gray-900">{meetingStudentToDelete.meeting_topic}</p>
+                                    <p className="text-xs text-gray-600">Meeting ID: {meetingStudentToDelete.meeting_id}</p>
+                                </div>
+                            </div>
+
+                            <ul className="mb-4 list-disc space-y-1 pl-5 text-sm text-gray-600">
+                                <li>All join, leave and duration sessions for this student in this meeting will be deleted.</li>
+                                <li>The student's records in all other meetings will remain safe.</li>
+                                <li>This action is permanent and cannot be undone.</li>
+                            </ul>
+
+                            {deleteError && (
+                                <p className="mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700">
+                                    {deleteError}
+                                </p>
+                            )}
+
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!deletingMeetingStudent) {
+                                            setMeetingStudentToDelete(null);
+                                            setDeleteError("");
+                                        }
+                                    }}
+                                    disabled={deletingMeetingStudent}
+                                    className="rounded-lg border px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => void deleteStudentFromMeeting()}
+                                    disabled={deletingMeetingStudent}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <Trash2 size={15} />
+                                    {deletingMeetingStudent ? "Deleting..." : "Yes, Delete From This Meeting"}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {studentToDelete && isSuperAdmin && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
