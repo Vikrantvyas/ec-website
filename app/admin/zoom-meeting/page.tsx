@@ -484,6 +484,18 @@ export default function ZoomMeetingReportPage() {
                             ? row.left_at : latest,
                         rows[0].left_at
                     );
+
+                // Class duration is the actual meeting window, not the sum
+                // of every student's individual attendance duration.
+                const meetingStartMs = new Date(meeting.startAt).getTime();
+                const meetingEndMs = meeting.endAt
+                    ? new Date(meeting.endAt).getTime()
+                    : Date.now();
+
+                meeting.totalSeconds = Math.max(
+                    0,
+                    Math.floor((meetingEndMs - meetingStartMs) / 1000)
+                );
             }
         });
 
@@ -495,8 +507,10 @@ export default function ZoomMeetingReportPage() {
     const totalStudents = studentSummaries.length;
     const totalMeetings = meetingSummaries.length;
 
-    const totalDuration = sessions.reduce(
-        (total, session) => total + getSessionDuration(session),
+    // Total Class Time is the sum of meeting durations, not student
+    // attendance durations (which can exceed the actual class duration).
+    const totalDuration = meetingSummaries.reduce(
+        (total, meeting) => total + meeting.totalSeconds,
         0
     );
 
