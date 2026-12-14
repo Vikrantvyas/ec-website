@@ -12,6 +12,9 @@ import {
     ChevronDown,
     ChevronUp,
     Search,
+    Pencil,
+    Check,
+    X,
 } from "lucide-react";
 
 type ZoomSession = {
@@ -24,6 +27,7 @@ type ZoomSession = {
     joined_at: string;
     left_at: string | null;
     duration_seconds: number | null;
+    is_host: boolean;
 };
 
 type StudentSummary = {
@@ -88,6 +92,14 @@ function formatDuration(seconds: number) {
     return `${remainingSeconds}s`;
 }
 
+function isHostSession(session: ZoomSession) {
+    return (
+        session.is_host === true ||
+        session.participant_name.trim().toLocaleLowerCase("en-IN") ===
+            "english club indore".toLocaleLowerCase("en-IN")
+    );
+}
+
 function getSessionDuration(session: ZoomSession) {
     if (session.duration_seconds !== null) {
         return session.duration_seconds;
@@ -108,12 +120,13 @@ function getSessionDuration(session: ZoomSession) {
 export default function ZoomMeetingReportPage() {
     const [selectedDate, setSelectedDate] = useState(getISTDate());
     const [sessions, setSessions] = useState<ZoomSession[]>([]);
+    const [allMeetingSessions, setAllMeetingSessions] = useState<ZoomSession[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [activeTab, setActiveTab] = useState<
-        "students" | "meetings"
+        "students" | "meetings" | "daily"
     >("students");
     const [expandedStudent, setExpandedStudent] = useState<string | null>(
         null
@@ -121,6 +134,66 @@ export default function ZoomMeetingReportPage() {
     const [expandedMeeting, setExpandedMeeting] = useState<string | null>(
         null
     );
+    const [expandedMeetingStudent, setExpandedMeetingStudent] = useState<string | null>(null);
+    const [editingNameSessionId, setEditingNameSessionId] = useState<number | null>(null);
+    const [editingNameValue, setEditingNameValue] = useState("");
+    const [savingName, setSavingName] = useState(false);
+    const [nameEditMessage, setNameEditMessage] = useState("");
+
+    const startNameEdit = (session: ZoomSession) => {
+        setEditingNameSessionId(session.id);
+        setEditingNameValue(session.participant_name);
+        setNameEditMessage("");
+    };
+
+    const cancelNameEdit = () => {
+        setEditingNameSessionId(null);
+        setEditingNameValue("");
+    };
+
+    const saveParticipantName = async (session: ZoomSession) => {
+        const newName = editingNameValue.trim();
+        const oldName = session.participant_name;
+
+        if (!newName) {
+            setNameEditMessage("Student name cannot be empty.");
+            return;
+        }
+
+        if (newName === oldName) {
+            cancelNameEdit();
+            return;
+        }
+
+        setSavingName(true);
+        setNameEditMessage("");
+
+        // Rename matching sessions only inside this exact Zoom meeting.
+        const { error: updateError } = await supabase
+            .from("zoom_participant_sessions")
+            .update({ participant_name: newName })
+            .eq("meeting_uuid", session.meeting_uuid)
+            .eq("participant_name", oldName);
+
+        if (updateError) {
+            console.error("ZOOM PARTICIPANT NAME UPDATE ERROR:", updateError);
+            setNameEditMessage(updateError.message);
+            setSavingName(false);
+            return;
+        }
+
+        setSessions((current) => current.map((item) =>
+            item.meeting_uuid === session.meeting_uuid &&
+            item.participant_name === oldName
+                ? { ...item, participant_name: newName }
+                : item
+        ));
+
+        setEditingNameSessionId(null);
+        setEditingNameValue("");
+        setNameEditMessage(`Name updated to ${newName} in this meeting.`);
+        setSavingName(false);
+    };
 
     const fetchReport = useCallback(async (manual = false) => {
         if (manual) {
@@ -152,7 +225,8 @@ export default function ZoomMeetingReportPage() {
         participant_name,
         joined_at,
         left_at,
-        duration_seconds
+        duration_seconds,
+        is_host
       `)
             .gte("joined_at", startIST.toISOString())
             .lte("joined_at", endIST.toISOString())
@@ -164,8 +238,13 @@ export default function ZoomMeetingReportPage() {
 
             setError(fetchError.message);
             setSessions([]);
+            setAllMeetingSessions([]);
         } else {
-            setSessions((data || []) as ZoomSession[]);
+            const allRows = (data || []) as ZoomSession[];
+            // Keep all rows for actual meeting start/end timestamps.
+            // Host rows are excluded from student attendance and counts.
+            setAllMeetingSessions(allRows);
+            setSessions(allRows.filter((session) => !isHostSession(session)));
         }
 
         setLoading(false);
@@ -180,7 +259,10 @@ export default function ZoomMeetingReportPage() {
         const map = new Map<string, StudentSummary>();
 
         sessions.forEach((session) => {
-            const key = session.participant_id;
+            // Daily/student-wise unique identity is the normalized student name.
+            // A blank name falls back to participant_id to avoid merging unknown users.
+            const normalizedName = session.participant_name.trim().toLocaleLowerCase("en-IN");
+            const key = normalizedName || `unknown:${session.participant_id}`;
 
             if (!map.has(key)) {
                 map.set(key, {
@@ -196,9 +278,7 @@ export default function ZoomMeetingReportPage() {
             student.sessions.push(session);
             student.totalSeconds += getSessionDuration(session);
 
-            if (session.participant_name) {
-                student.participant_name = session.participant_name;
-            }
+            // Sessions are fetched newest-first, so keep the first (latest) name.
         });
 
         return Array.from(map.values()).sort(
@@ -216,10 +296,13 @@ export default function ZoomMeetingReportPage() {
                 sessions: ZoomSession[];
                 participants: Set<string>;
                 totalSeconds: number;
+                studentGroups: { key: string; name: string; sessions: ZoomSession[] }[];
+                startAt: string;
+                endAt: string | null;
             }
         >();
 
-        sessions.forEach((session) => {
+        sessions.filter((session) => !isHostSession(session)).forEach((session) => {
             const key = session.meeting_uuid;
 
             if (!map.has(key)) {
@@ -229,22 +312,70 @@ export default function ZoomMeetingReportPage() {
                     meeting_topic:
                         session.meeting_topic || "Zoom Meeting",
                     sessions: [],
-                    participants: new Set(),
+                    participants: new Set<string>(),
                     totalSeconds: 0,
+                    studentGroups: [],
+                    startAt: session.joined_at,
+                    endAt: session.left_at,
                 });
             }
 
             const meeting = map.get(key)!;
 
             meeting.sessions.push(session);
-            meeting.participants.add(session.participant_id);
+            if (new Date(session.joined_at).getTime() < new Date(meeting.startAt).getTime()) {
+                meeting.startAt = session.joined_at;
+            }
+            // Count a student once per distinct Zoom meeting instance, even if
+            // the same person reconnects or Zoom assigns a new participant ID.
+            const normalizedName = session.participant_name.trim().toLocaleLowerCase("en-IN");
+            const studentKey = normalizedName || `unknown:${session.participant_id}`;
+            meeting.participants.add(studentKey);
+
+            // Group repeated joins under one student row within this meeting.
+            let studentGroup = meeting.studentGroups.find((item) => item.key === studentKey);
+            if (!studentGroup) {
+                studentGroup = {
+                    key: studentKey,
+                    name: session.participant_name || "Unknown Student",
+                    sessions: [],
+                };
+                meeting.studentGroups.push(studentGroup);
+            }
+            studentGroup.sessions.push(session);
             meeting.totalSeconds += getSessionDuration(session);
         });
 
+        // Use all rows (including host) to determine the actual meeting window.
+        const allRowsByMeeting = new Map<string, ZoomSession[]>();
+        allMeetingSessions.forEach((session) => {
+            const rows = allRowsByMeeting.get(session.meeting_uuid) || [];
+            rows.push(session);
+            allRowsByMeeting.set(session.meeting_uuid, rows);
+        });
+
+        map.forEach((meeting) => {
+            const rows = allRowsByMeeting.get(meeting.meeting_uuid) || meeting.sessions;
+            if (rows.length > 0) {
+                meeting.startAt = rows.reduce(
+                    (earliest, row) => new Date(row.joined_at).getTime() < new Date(earliest).getTime()
+                        ? row.joined_at : earliest,
+                    rows[0].joined_at
+                );
+                meeting.endAt = rows.some((row) => !row.left_at)
+                    ? null
+                    : rows.reduce(
+                        (latest, row) => new Date(row.left_at || 0).getTime() > new Date(latest || 0).getTime()
+                            ? row.left_at : latest,
+                        rows[0].left_at
+                    );
+            }
+        });
+
         return Array.from(map.values()).sort(
-            (a, b) => b.totalSeconds - a.totalSeconds
+            (a, b) => new Date(b.startAt).getTime() - new Date(a.startAt).getTime()
         );
-    }, [sessions]);
+    }, [sessions, allMeetingSessions]);
 
     const totalStudents = studentSummaries.length;
     const totalMeetings = meetingSummaries.length;
@@ -413,8 +544,20 @@ export default function ZoomMeetingReportPage() {
                         >
                             Meeting-wise Report
                         </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab("daily")}
+                            className={`border-b-2 px-2 py-3 text-sm font-semibold ${activeTab === "daily"
+                                ? "border-blue-600 text-blue-700"
+                                : "border-transparent text-gray-500"
+                                }`}
+                        >
+                            Daily Summary
+                        </button>
                     </div>
 
+                    {activeTab !== "daily" && (
                     <div className="relative mb-2">
                         <Search
                             size={16}
@@ -433,6 +576,7 @@ export default function ZoomMeetingReportPage() {
                             className="w-56 rounded-lg border py-2 pl-9 pr-3 text-sm outline-none focus:border-blue-500"
                         />
                     </div>
+                    )}
                 </div>
 
                 {/* REPORT CONTENT */}
@@ -590,15 +734,17 @@ export default function ZoomMeetingReportPage() {
                             )}
                         </div>
 
-                    ) : (
+                    ) : activeTab === "meetings" ? (
 
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[700px] text-left text-sm">
+                            <table className="w-full min-w-[1100px] text-left text-sm">
 
                                 <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                                     <tr>
                                         <th className="px-4 py-3">Meeting</th>
                                         <th className="px-4 py-3">Meeting ID</th>
+                                        <th className="px-4 py-3">Start Time</th>
+                                        <th className="px-4 py-3">End Time</th>
                                         <th className="px-4 py-3">Students</th>
                                         <th className="px-4 py-3">Total Class Time</th>
                                         <th className="px-4 py-3">Details</th>
@@ -617,6 +763,14 @@ export default function ZoomMeetingReportPage() {
 
                                                 <td className="px-4 py-3 text-gray-600">
                                                     {meeting.meeting_id}
+                                                </td>
+
+                                                <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+                                                    {formatDateTime(meeting.startAt)}
+                                                </td>
+
+                                                <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+                                                    {formatDateTime(meeting.endAt)}
                                                 </td>
 
                                                 <td className="px-4 py-3">
@@ -652,52 +806,75 @@ export default function ZoomMeetingReportPage() {
 
                                             {expandedMeeting === meeting.meeting_uuid && (
                                                 <tr key={`${meeting.meeting_uuid}-details`}>
-                                                    <td colSpan={5} className="bg-gray-50 px-4 py-3">
+                                                    <td colSpan={7} className="bg-gray-50 px-4 py-3">
                                                         <div className="space-y-2">
-                                                            {meeting.sessions.map((session) => (
-                                                                <div
-                                                                    key={session.id}
-                                                                    className="grid grid-cols-1 gap-2 rounded-lg border bg-white p-3 sm:grid-cols-4"
-                                                                >
-                                                                    <div>
-                                                                        <p className="text-xs text-gray-400">
-                                                                            Student
-                                                                        </p>
-                                                                        <p className="text-sm font-medium">
-                                                                            {session.participant_name}
-                                                                        </p>
-                                                                    </div>
+                                                            {nameEditMessage && (
+                                                                <p className="rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-700">
+                                                                    {nameEditMessage}
+                                                                </p>
+                                                            )}
+                                                            {meeting.studentGroups.map((studentGroup) => {
+                                                                const firstSession = studentGroup.sessions[0];
+                                                                const groupKey = `${meeting.meeting_uuid}:${studentGroup.key}`;
+                                                                const isStudentExpanded = expandedMeetingStudent === groupKey;
 
-                                                                    <div>
-                                                                        <p className="text-xs text-gray-400">
-                                                                            Join
-                                                                        </p>
-                                                                        <p className="text-sm">
-                                                                            {formatDateTime(session.joined_at)}
-                                                                        </p>
+                                                                return (
+                                                                    <div key={groupKey} className="space-y-2">
+                                                                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white p-3">
+                                                                            <div className="flex items-center gap-2">
+                                                                                <span className="text-sm font-medium text-gray-800">{studentGroup.name}</span>
+                                                                                {editingNameSessionId === firstSession.id ? (
+                                                                                    <div className="flex items-center gap-1">
+                                                                                        <input
+                                                                                            type="text"
+                                                                                            value={editingNameValue}
+                                                                                            onChange={(e) => setEditingNameValue(e.target.value)}
+                                                                                            autoFocus
+                                                                                            disabled={savingName}
+                                                                                            className="w-full max-w-[200px] rounded border px-2 py-1 text-sm outline-none focus:border-blue-500"
+                                                                                        />
+                                                                                        <button type="button" onClick={() => void saveParticipantName(firstSession)} disabled={savingName} className="rounded p-1 text-green-600 hover:bg-green-50 disabled:opacity-50" title="Save name"><Check size={16} /></button>
+                                                                                        <button type="button" onClick={cancelNameEdit} disabled={savingName} className="rounded p-1 text-gray-500 hover:bg-gray-100" title="Cancel"><X size={16} /></button>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <button type="button" onClick={() => startNameEdit(firstSession)} title="Edit student name in this meeting" className="rounded p-1 text-blue-600 hover:bg-blue-50"><Pencil size={14} /></button>
+                                                                                )}
+                                                                            </div>
+                                                                            <div className="flex items-center gap-3 text-sm">
+                                                                                <span className="text-gray-600">Sessions: <strong>{studentGroup.sessions.length}</strong></span>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => setExpandedMeetingStudent(isStudentExpanded ? null : groupKey)}
+                                                                                    className="flex items-center gap-1 font-medium text-blue-600 hover:text-blue-800"
+                                                                                >
+                                                                                    {isStudentExpanded ? "Hide Sessions" : "View Sessions"}
+                                                                                    {isStudentExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                                                                </button>
+                                                                            </div>
+                                                                        </div>
+                                                                        {isStudentExpanded && studentGroup.sessions.map((session, index) => (
+                                                                            <div key={session.id} className="grid grid-cols-1 gap-2 rounded-lg border bg-white p-3 sm:grid-cols-4 sm:ml-5">
+                                                                                <div>
+                                                                                    <p className="text-xs text-gray-400">Session {index + 1}</p>
+                                                                                    <p className="text-sm font-medium">Join / Leave Record</p>
+                                                                                </div>
+                                                                                <div>
+                                                                                    <p className="text-xs text-gray-400">Join</p>
+                                                                                    <p className="text-sm">{formatDateTime(session.joined_at)}</p>
+                                                                                </div>
+                                                                                <div>
+                                                                                    <p className="text-xs text-gray-400">Leave</p>
+                                                                                    <p className="text-sm">{formatDateTime(session.left_at)}</p>
+                                                                                </div>
+                                                                                <div>
+                                                                                    <p className="text-xs text-gray-400">Duration</p>
+                                                                                    <p className="text-sm font-semibold text-green-700">{formatDuration(getSessionDuration(session))}</p>
+                                                                                </div>
+                                                                            </div>
+                                                                        ))}
                                                                     </div>
-
-                                                                    <div>
-                                                                        <p className="text-xs text-gray-400">
-                                                                            Leave
-                                                                        </p>
-                                                                        <p className="text-sm">
-                                                                            {formatDateTime(session.left_at)}
-                                                                        </p>
-                                                                    </div>
-
-                                                                    <div>
-                                                                        <p className="text-xs text-gray-400">
-                                                                            Duration
-                                                                        </p>
-                                                                        <p className="text-sm font-semibold text-green-700">
-                                                                            {formatDuration(
-                                                                                getSessionDuration(session)
-                                                                            )}
-                                                                        </p>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
+                                                                );
+                                                            })}
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -713,6 +890,123 @@ export default function ZoomMeetingReportPage() {
                                     No matching meetings found.
                                 </div>
                             )}
+                        </div>
+
+                    ) : (
+
+                        <div className="space-y-6 p-4 md:p-6">
+                            <div>
+                                <h2 className="text-lg font-bold text-gray-800">
+                                    Daily Attendance Summary
+                                </h2>
+                                <p className="mt-1 text-sm text-gray-500">
+                                    {new Date(`${selectedDate}T00:00:00+05:30`).toLocaleDateString("en-IN", {
+                                        timeZone: TIME_ZONE,
+                                        day: "2-digit",
+                                        month: "long",
+                                        year: "numeric",
+                                    })} — Daily report in Indian Standard Time
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                                <div className="rounded-lg border bg-blue-50 p-4">
+                                    <p className="text-sm text-blue-700">Unique Students</p>
+                                    <p className="mt-1 text-2xl font-bold text-blue-900">{totalStudents}</p>
+                                </div>
+                                <div className="rounded-lg border bg-purple-50 p-4">
+                                    <p className="text-sm text-purple-700">Meetings Conducted</p>
+                                    <p className="mt-1 text-2xl font-bold text-purple-900">{totalMeetings}</p>
+                                </div>
+                                <div className="rounded-lg border bg-green-50 p-4">
+                                    <p className="text-sm text-green-700">Total Join Sessions</p>
+                                    <p className="mt-1 text-2xl font-bold text-green-900">{sessions.length}</p>
+                                </div>
+                                <div className="rounded-lg border bg-amber-50 p-4">
+                                    <p className="text-sm text-amber-700">Total Attendance Time</p>
+                                    <p className="mt-1 text-2xl font-bold text-amber-900">{formatDuration(totalDuration)}</p>
+                                </div>
+                            </div>
+
+                            <section>
+                                <h3 className="mb-3 text-base font-semibold text-gray-800">
+                                    Student Attendance
+                                </h3>
+                                <div className="overflow-x-auto rounded-lg border">
+                                    <table className="w-full min-w-[600px] text-left text-sm">
+                                        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                            <tr>
+                                                <th className="px-4 py-3">#</th>
+                                                <th className="px-4 py-3">Student Name</th>
+                                                <th className="px-4 py-3">Join Count</th>
+                                                <th className="px-4 py-3">Total Duration</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {studentSummaries.map((student, index) => (
+                                                <tr key={student.participant_id}>
+                                                    <td className="px-4 py-3 text-gray-500">{index + 1}</td>
+                                                    <td className="px-4 py-3 font-medium text-gray-800">{student.participant_name}</td>
+                                                    <td className="px-4 py-3">{student.sessions.length}</td>
+                                                    <td className="px-4 py-3 font-semibold text-green-700">
+                                                        {formatDuration(student.totalSeconds)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {studentSummaries.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={4} className="px-4 py-6 text-center text-gray-500">
+                                                        No student attendance found.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+
+                            <section>
+                                <h3 className="mb-3 text-base font-semibold text-gray-800">
+                                    Meeting Summary
+                                </h3>
+                                <div className="overflow-x-auto rounded-lg border">
+                                    <table className="w-full min-w-[1000px] text-left text-sm">
+                                        <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                                            <tr>
+                                                <th className="px-4 py-3">#</th>
+                                                <th className="px-4 py-3">Meeting</th>
+                                                <th className="px-4 py-3">Meeting ID</th>
+                                                <th className="px-4 py-3">Start Time</th>
+                                                <th className="px-4 py-3">End Time</th>
+                                                <th className="px-4 py-3">Students</th>
+                                                <th className="px-4 py-3">Attendance Time</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100">
+                                            {meetingSummaries.map((meeting, index) => (
+                                                <tr key={meeting.meeting_uuid}>
+                                                    <td className="px-4 py-3 text-gray-500">{index + 1}</td>
+                                                    <td className="px-4 py-3 font-medium text-gray-800">{meeting.meeting_topic}</td>
+                                                    <td className="px-4 py-3 text-gray-600">{meeting.meeting_id}</td>
+                                                    <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDateTime(meeting.startAt)}</td>
+                                                    <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDateTime(meeting.endAt)}</td>
+                                                    <td className="px-4 py-3">{meeting.participants.size}</td>
+                                                    <td className="px-4 py-3 font-semibold text-green-700">
+                                                        {formatDuration(meeting.totalSeconds)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {meetingSummaries.length === 0 && (
+                                                <tr>
+                                                    <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
+                                                        No meeting records found.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
                         </div>
                     )}
 
