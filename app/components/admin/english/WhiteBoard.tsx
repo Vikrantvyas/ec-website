@@ -1,12 +1,16 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import WhiteBoardTable from "./WhiteBoardTable";
 
 export default function WhiteBoard() {
 
   const LINE_HEIGHT = 32;
 
   const [items, setItems] = useState<any[]>([]);
+  const [tables, setTables] = useState<any[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [draggingTableId, setDraggingTableId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -39,7 +43,25 @@ export default function WhiteBoard() {
       prev.map(i => i.id === id ? { ...i, text: value } : i)
     );
   };
+  // ---------------- ADD TABLE ----------------
+  const addTable = () => {
+    const id = `table-${Date.now()}`;
 
+    setTables(prev => [
+      ...prev,
+      {
+        id,
+        x: 100,
+        y: 100,
+        rows: 3,
+        cols: 3
+      }
+    ]);
+
+    setSelectedId(null);
+    setEditingId(null);
+    setSelectedTableId(id);
+  };
   // ---------------- ADD ----------------
   const addText = (e: any) => {
 
@@ -113,8 +135,16 @@ export default function WhiteBoard() {
     setSelectedId(id);
   };
 
+  const handleTableMouseDown = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDraggingTableId(id);
+    setSelectedTableId(id);
+    setSelectedId(null);
+    setEditingId(null);
+  };
+
   const handleMouseMove = (e: any) => {
-    if (!draggingId) return;
+    if (!draggingId && !draggingTableId) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
 
@@ -123,15 +153,26 @@ export default function WhiteBoard() {
 
     y = Math.floor(y / LINE_HEIGHT) * LINE_HEIGHT;
 
-    setItems(prev =>
-      prev.map(i =>
-        i.id === draggingId ? { ...i, x, y } : i
-      )
-    );
+    if (draggingId) {
+      setItems(prev =>
+        prev.map(i =>
+          i.id === draggingId ? { ...i, x, y } : i
+        )
+      );
+    }
+
+    if (draggingTableId) {
+      setTables(prev =>
+        prev.map(table =>
+          table.id === draggingTableId ? { ...table, x, y } : table
+        )
+      );
+    }
   };
 
   const handleMouseUp = () => {
     setDraggingId(null);
+    setDraggingTableId(null);
   };
 
   // ---------------- UNDO / REDO ----------------
@@ -194,7 +235,13 @@ export default function WhiteBoard() {
         >
           Clear
         </button>
-
+        <button
+          type="button"
+          onClick={addTable}
+          className="px-2 py-1 bg-blue-600 text-white text-xs rounded"
+        >
+          + Table
+        </button>
         <div className="flex gap-2 items-center">
 
           {["black", "red", "blue", "green", "purple", "orange"].map(c => (
@@ -318,9 +365,13 @@ export default function WhiteBoard() {
                 onBlur={() => setEditingId(null)}
                 className="outline-none bg-transparent resize-none"
                 style={{
+                  display: "block",
                   width: "100%",
                   minHeight: "32px",
                   height: "32px",
+                  margin: 0,
+                  padding: 0,
+                  lineHeight: `${LINE_HEIGHT}px`,
                   textDecoration: item.underline ? "underline" : "none",
                   whiteSpace: "pre-wrap",
                   overflowWrap: "break-word",
@@ -334,28 +385,42 @@ export default function WhiteBoard() {
             ) : (
 
               <span
-    onMouseDown={(e) => handleMouseDown(item.id, e)}
-    style={{
-        display: "block",
-        textDecoration: item.underline ? "underline" : "none",
-        cursor: "grab",
-        userSelect: "none",
-        WebkitUserSelect: "none",
-        whiteSpace: "pre-wrap",
-        overflowWrap: "break-word",
-        wordBreak: "normal",
-        lineHeight: `${LINE_HEIGHT}px`,
-    }}
->
-    {item.text}
-</span>
+                onMouseDown={(e) => handleMouseDown(item.id, e)}
+                style={{
+                  display: "block",
+                  textDecoration: item.underline ? "underline" : "none",
+                  cursor: "grab",
+                  userSelect: "none",
+                  WebkitUserSelect: "none",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "break-word",
+                  wordBreak: "normal",
+                  lineHeight: `${LINE_HEIGHT}px`,
+                }}
+              >
+                {item.text}
+              </span>
 
             )}
 
           </div>
 
         ))}
-
+        {tables.map(table => (
+          <WhiteBoardTable
+            key={table.id}
+            id={table.id}
+            x={table.x}
+            y={table.y}
+            rows={table.rows}
+            cols={table.cols}
+            selected={selectedTableId === table.id}
+            onMouseDown={handleTableMouseDown}
+            onDelete={(id) =>
+  setTables(prev => prev.filter(table => table.id !== id))
+}
+          />
+        ))}
       </div>
 
     </div >
