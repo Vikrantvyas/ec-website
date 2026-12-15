@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type WheelEvent } from "react";
 import { Film, Image as ImageIcon, Volume2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 
@@ -84,7 +84,9 @@ export default function MemePanel({
 
         return data.publicUrl;
     };
-
+    const handleMemeWheel = (event: WheelEvent<HTMLDivElement>) => {
+        event.currentTarget.scrollLeft += event.deltaY;
+    };
     const renderPreview = (meme: ReactionMeme) => {
         const mediaPath = getMediaPath(meme);
         const mediaUrl = getPublicUrl(mediaPath);
@@ -148,7 +150,7 @@ export default function MemePanel({
     return (
         <div
             className="
-        w-full
+        w-[25cm]
         h-[112px]
         shrink-0
         bg-white
@@ -162,7 +164,10 @@ export default function MemePanel({
 
 
             {/* Content */}
-            <div className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden p-2">
+            <div
+                className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden p-2"
+                onWheel={handleMemeWheel}
+            >
                 {loading ? (
                     <div className="h-full flex items-center justify-center text-sm text-gray-400">
                         Loading...
