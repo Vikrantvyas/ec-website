@@ -834,14 +834,26 @@ export default function WhatsAppTemplatesPage() {
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         {template.status?.toLowerCase() === "active" && (
-                          <button
-                            type="button"
-                            onClick={() => openFormConnections(template)}
-                            className="flex items-center gap-1 rounded-lg border border-green-200 px-3 py-1.5 text-xs text-green-700 hover:bg-green-50"
-                          >
-                            <LinkIcon className="h-3.5 w-3.5" />
-                            Connect to Form
-                          </button>
+                          
+<button
+  type="button"
+  onClick={() => openFormConnections(template)}
+  className={`flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+    formConnections.some(
+      (connection) => connection.template_id === template.id
+    )
+      ? "border-green-600 bg-green-600 text-white hover:bg-green-700"
+      : "border-green-200 text-green-700 hover:bg-green-50"
+  }`}
+>
+  <LinkIcon className="h-3.5 w-3.5" />
+  {formConnections.some(
+    (connection) => connection.template_id === template.id
+  )
+    ? "Connected to Form"
+    : "Connect to Form"}
+</button>
+
                         )}
 
                         <button

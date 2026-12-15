@@ -66,7 +66,7 @@ export default function ZoomParticipants() {
   }, [fetchParticipants]);
 
   return (
-    <section className="fixed bottom-4 right-4 z-[100] w-[320px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl">
+    <section className="relative z-10 w-[140px] min-w-[200px] max-w-[30vw] shrink-0 overflow-hidden">
       <button
         type="button"
         onClick={() => setIsOpen((value) => !value)}
@@ -78,7 +78,7 @@ export default function ZoomParticipants() {
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-300 opacity-75" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-400" />
           </span>
-          <span className="truncate text-sm font-semibold">Zoom Live Participants</span>
+          <span className="truncate text-sm font-semibold">Zoom Live</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           <span className="rounded-full bg-white/15 px-2 py-0.5 text-xs font-semibold">
@@ -90,21 +90,7 @@ export default function ZoomParticipants() {
 
       {isOpen && (
         <div className="max-h-[42vh] overflow-y-auto">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2">
-            <span className="text-xs font-medium text-gray-600">
-              Currently in meeting
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setLoading(true);
-                void fetchParticipants();
-              }}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-800"
-            >
-              Refresh
-            </button>
-          </div>
+          
 
           {loading ? (
             <div className="px-4 py-6 text-center text-sm text-gray-500">
@@ -117,9 +103,7 @@ export default function ZoomParticipants() {
           ) : visibleParticipants.length === 0 ? (
             <div className="px-4 py-6 text-center">
               <p className="text-sm font-medium text-gray-700">No participants right now</p>
-              <p className="mt-1 text-xs text-gray-500">
-                Meeting join karte hi naam yahan dikh jayega.
-              </p>
+              
             </div>
           ) : (
             <ul className="divide-y divide-gray-100">
@@ -144,11 +128,7 @@ export default function ZoomParticipants() {
             </ul>
           )}
 
-          <div className="border-t border-gray-100 px-4 py-2 text-[10px] text-gray-400">
-            {lastUpdated
-              ? `Last updated: ${lastUpdated.toLocaleTimeString("en-IN")}`
-              : "Auto refresh every 3 seconds"}
-          </div>
+         
         </div>
       )}
     </section>
