@@ -370,7 +370,32 @@ function EnquiryPage() {
                 );
             }
         }
+        // Send connected WhatsApp template only for a new enquiry.
+        if (!editingExistingId && submittedId) {
+            const {
+                data: templateResult,
+                error: templateError,
+            } = await supabase.functions.invoke(
+                "whatsapp-form-template-submit",
+                {
+                    body: {
+                        lead_id: submittedId,
+                    },
+                }
+            );
 
+            if (templateError) {
+                console.error(
+                    "WhatsApp template automation failed:",
+                    templateError
+                );
+            } else {
+                console.log(
+                    "WhatsApp template automation result:",
+                    templateResult
+                );
+            }
+        }
         setSubmittedLeadId(submittedId);
         setSubmitted(true);
 

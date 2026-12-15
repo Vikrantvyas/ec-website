@@ -885,34 +885,34 @@ function CampaignHistoryContent() {
                                         </label>
 
                                         {/* Analyze Selected */}
-<button
-    type="button"
-    onClick={() => {
-        if (selectedIds.length === 0) return;
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (selectedIds.length === 0) return;
 
-        window.location.href = `/admin/whatsapp/campaign-analysis/${encodeURIComponent(
-            selectedIds.join(",")
-        )}`;
-    }}
-    disabled={!selectedIds.length || loading || deleting}
-    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
->
-    <BarChart3 className="h-4 w-4" />
-    Analyze Selected ({selectedIds.length})
-</button>
+                                                window.location.href = `/admin/whatsapp/campaign-analysis/${encodeURIComponent(
+                                                    selectedIds.join(",")
+                                                )}`;
+                                            }}
+                                            disabled={!selectedIds.length || loading || deleting}
+                                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <BarChart3 className="h-4 w-4" />
+                                            Analyze Selected ({selectedIds.length})
+                                        </button>
 
-{/* Delete Button */}
-<button
-    type="button"
-    onClick={() => void deleteSelectedCampaigns()}
-    disabled={!selectedIds.length || deleting || loading}
-    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
->
-    <Trash2 className="h-4 w-4" />
-    {deleting
-        ? "Deleting..."
-        : `Delete Selected (${selectedIds.length})`}
-</button>
+                                        {/* Delete Button */}
+                                        <button
+                                            type="button"
+                                            onClick={() => void deleteSelectedCampaigns()}
+                                            disabled={!selectedIds.length || deleting || loading}
+                                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <Trash2 className="h-4 w-4" />
+                                            {deleting
+                                                ? "Deleting..."
+                                                : `Delete Selected (${selectedIds.length})`}
+                                        </button>
                                     </div>
                                 </div>
 

@@ -810,36 +810,36 @@ export default function GrammarTable({
                     >
                       {!isRowHidden && !hiddenColumns.includes(col) && (
                         activeCell === key ? (
-    <>
-        <span
-            aria-hidden="true"
-            className="invisible inline-block whitespace-pre px-1"
-        >
-            {row[col] || "\u00a0"}
-        </span>
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="invisible inline-block whitespace-pre px-1"
+                            >
+                              {row[col] || "\u00a0"}
+                            </span>
 
-        <input
-            ref={activeCellRef}
-            type="text"
-            value={row[col] || ""}
-            onChange={(e) => {
-                handleCellChange(
-                    gIndex,
-                    rIndex,
-                    col,
-                    e.currentTarget.value
-                );
-            }}
-            onBlur={() => setActiveCell(null)}
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.currentTarget.blur();
-                }
-            }}
-            className={`absolute inset-0 z-10 h-full w-full min-w-0 max-w-full box-border bg-white outline-none border-none px-1 py-0 m-0 ${col === "subject" ? "text-center" : "text-left"}`}
-        />
-    </>
-) : (
+                            <input
+                              ref={activeCellRef}
+                              type="text"
+                              value={row[col] || ""}
+                              onChange={(e) => {
+                                handleCellChange(
+                                  gIndex,
+                                  rIndex,
+                                  col,
+                                  e.currentTarget.value
+                                );
+                              }}
+                              onBlur={() => setActiveCell(null)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Escape") {
+                                  e.currentTarget.blur();
+                                }
+                              }}
+                              className={`absolute inset-0 z-10 h-full w-full min-w-0 max-w-full box-border bg-white outline-none border-none px-1 py-0 m-0 ${col === "subject" ? "text-center" : "text-left"}`}
+                            />
+                          </>
+                        ) : (
                           <div
                             onClick={() => setActiveCell(key)}
                             className={`bg-transparent min-w-[20px] cursor-text ${col === "subject" ? "text-center" : "text-left"}`}

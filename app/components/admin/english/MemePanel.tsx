@@ -146,8 +146,8 @@ export default function MemePanel({
     };
 
     return (
-       <div
-    className="
+        <div
+            className="
         w-full
         h-[112px]
         shrink-0
@@ -158,7 +158,7 @@ export default function MemePanel({
         flex-col
         overflow-hidden
     "
->
+        >
 
 
             {/* Content */}

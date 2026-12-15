@@ -299,7 +299,7 @@ export default function InboxRightClick({
             setNotice(
                 `${label}: ${nextValue ? "Joined/Attended" : "Not Joined/Attended"} save ho gaya.`
             );
-setPosition(null);
+            setPosition(null);
             await onUpdated?.();
         } catch (err) {
             setError(

@@ -1438,9 +1438,9 @@ export default function InboxBulkActions({
                             className="size-3.5 accent-[#008069]"
                         />
                         Select All
-{conversationFilter !== "all" && (
-    <> ({totalConversationCount.toLocaleString("en-IN")})</>
-)}
+                        {conversationFilter !== "all" && (
+                            <> ({totalConversationCount.toLocaleString("en-IN")})</>
+                        )}
                     </label>
 
                     <div className="flex shrink-0 items-center gap-2">

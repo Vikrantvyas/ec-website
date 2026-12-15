@@ -789,9 +789,9 @@ function ResultAnalysisSection({
                                             </div>
 
                                             <div
-    className="relative shrink-0"
-    data-whatsapp-row-menu
->
+                                                className="relative shrink-0"
+                                                data-whatsapp-row-menu
+                                            >
                                                 <button
                                                     type="button"
                                                     title="WhatsApp Actions"

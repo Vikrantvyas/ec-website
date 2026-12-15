@@ -504,7 +504,7 @@ export default function MetaReportTable({
           >
             Send Msg ({selectedIds.length})
           </button>
-                    <button
+          <button
             type="button"
             onClick={deleteSelectedLeads}
             disabled={

@@ -1424,42 +1424,42 @@ export default function WhatsAppBotsPage() {
                                                         <h3 className="font-bold text-violet-900">
                                                             Global Follow-up Sequence
                                                         </h3>
-                                                      
+
                                                     </div>
 
                                                     <div className="flex flex-wrap items-center gap-3">
                                                         <div className="flex items-center gap-2 whitespace-nowrap">
-    <label className="whitespace-nowrap text-sm font-semibold text-violet-900">
-        Common Duration
-    </label>
+                                                            <label className="whitespace-nowrap text-sm font-semibold text-violet-900">
+                                                                Common Duration
+                                                            </label>
 
-    <input
-        type="number"
-        min="1"
-        max="43200"
-        className={`${field} w-20`}
-        value={flow.globalFollowUpDefaultMinutes ?? 60}
-        onChange={(event) => {
-            const minutes = Math.min(
-                43200,
-                Math.max(1, Number(event.target.value) || 1)
-            );
+                                                            <input
+                                                                type="number"
+                                                                min="1"
+                                                                max="43200"
+                                                                className={`${field} w-20`}
+                                                                value={flow.globalFollowUpDefaultMinutes ?? 60}
+                                                                onChange={(event) => {
+                                                                    const minutes = Math.min(
+                                                                        43200,
+                                                                        Math.max(1, Number(event.target.value) || 1)
+                                                                    );
 
-            setFlow((current) => ({
-                ...current,
-                globalFollowUpDefaultMinutes: minutes,
-                globalFollowUps: (current.globalFollowUps ?? []).map((item) => ({
-                    ...item,
-                    minutes,
-                })),
-            }));
-        }}
-    />
+                                                                    setFlow((current) => ({
+                                                                        ...current,
+                                                                        globalFollowUpDefaultMinutes: minutes,
+                                                                        globalFollowUps: (current.globalFollowUps ?? []).map((item) => ({
+                                                                            ...item,
+                                                                            minutes,
+                                                                        })),
+                                                                    }));
+                                                                }}
+                                                            />
 
-    <span className="whitespace-nowrap text-xs text-slate-500">
-        Minutes
-    </span>
-</div>
+                                                            <span className="whitespace-nowrap text-xs text-slate-500">
+                                                                Minutes
+                                                            </span>
+                                                        </div>
 
                                                         <button
                                                             type="button"

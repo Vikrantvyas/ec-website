@@ -32,6 +32,24 @@ type UploadedMedia = {
   uploading: boolean;
 };
 
+
+type FormRegistry = {
+  form_key: string;
+  form_label: string;
+  fields: {
+    value: string;
+    label: string;
+  }[];
+  is_active: boolean;
+};
+type FormConnection = {
+  id: string;
+  template_id: string;
+  form_key: string;
+  is_enabled: boolean;
+  variable_mapping: Record<string, string>;
+};
+
 const mediaOptions: { type: MediaType; label: string; accept: string; icon: any }[] = [
   { type: "IMAGE", label: "Image", accept: "image/jpeg,image/png", icon: ImageIcon },
   { type: "VIDEO", label: "Video", accept: "video/mp4", icon: Video },
@@ -57,6 +75,17 @@ function getComponents(components: any[]) {
   };
 }
 
+function getTemplateVariables(template: Template): string[] {
+  const parts = getComponents(template.components ?? []);
+  const matches = parts.body.match(/\{\{\s*(\d+)\s*\}\}/g) ?? [];
+
+  return Array.from(
+    new Set(
+      matches.map((item) => item.replace(/[{}\s]/g, ""))
+    )
+  ).sort((a, b) => Number(a) - Number(b));
+}
+
 export default function WhatsAppTemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,7 +93,16 @@ export default function WhatsAppTemplatesPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
+  const [formConnections, setFormConnections] = useState<FormConnection[]>([]);
+  const [formRegistry, setFormRegistry] = useState<FormRegistry[]>([]);
+  const [connectingTemplate, setConnectingTemplate] = useState<Template | null>(null);
+  const [selectedForms, setSelectedForms] = useState<string[]>([]);
+  const [enabledForms, setEnabledForms] = useState<Record<string, boolean>>({});
+  const [variableMappings, setVariableMappings] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [savingConnections, setSavingConnections] = useState(false);
+  const [loadingConnections, setLoadingConnections] = useState(false);
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("en");
   const [category, setCategory] = useState("MARKETING");
@@ -133,15 +171,23 @@ export default function WhatsAppTemplatesPage() {
         questionCounts.set(templateName, totalQuestions);
       }
 
+      const templateIds = new Map<string, string>();
+
+      for (const item of dbTemplates ?? []) {
+        templateIds.set(item.template_name.trim().toLowerCase(), item.id);
+      }
+
       setTemplates(
         loadedTemplates.map((template: Template) => ({
           ...template,
+          id:
+            templateIds.get(template.template_name.trim().toLowerCase()) ?? "",
           total_questions:
             questionCounts.get(template.template_name.trim().toLowerCase()) ?? null,
         }))
       );
 
-     
+
       setSuccess(`${data?.count ?? 0} templates sync hue.`);
     } catch (e: any) {
       setError(getError(e));
@@ -150,10 +196,45 @@ export default function WhatsAppTemplatesPage() {
     }
   }, []);
 
+  const loadFormConnections = useCallback(async () => {
+    setLoadingConnections(true);
+
+    try {
+      const { data, error: invokeError } =
+        await supabase.functions.invoke("whatsapp-templates", {
+          body: { action: "get_form_connections" },
+        });
+
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+
+      setFormConnections(data?.connections ?? []);
+    } catch (e: any) {
+      setError(getError(e));
+    } finally {
+      setLoadingConnections(false);
+    }
+  }, []);
+  const loadFormRegistry = useCallback(async () => {
+    try {
+      const { data, error: invokeError } =
+        await supabase.functions.invoke("whatsapp-templates", {
+          body: { action: "get_form_registry" },
+        });
+
+      if (invokeError) throw invokeError;
+      if (data?.error) throw new Error(data.error);
+
+      setFormRegistry(data?.forms ?? []);
+    } catch (e: any) {
+      setError(getError(e));
+    }
+  }, []);
   useEffect(() => {
     void loadTemplates();
-  }, [loadTemplates]);
-
+    void loadFormConnections();
+    void loadFormRegistry();
+  }, [loadTemplates, loadFormConnections, loadFormRegistry]);
   useEffect(() => {
     return () => {
       if (uploadedMedia?.previewUrl) URL.revokeObjectURL(uploadedMedia.previewUrl);
@@ -409,7 +490,114 @@ export default function WhatsAppTemplatesPage() {
       setDeleting(null);
     }
   }
+  function openFormConnections(template: Template) {
+    const existing = formConnections.filter(
+      (item) => item.template_id === template.id
+    );
 
+    setConnectingTemplate(template);
+    setSelectedForms(existing.map((item) => item.form_key));
+
+    const enabledState: Record<string, boolean> = {};
+    const mappings: Record<string, Record<string, string>> = {};
+
+    for (const form of formRegistry) {
+      const connection = existing.find(
+        (item) => item.form_key === form.form_key
+      );
+
+      enabledState[form.form_key] = connection?.is_enabled ?? true;
+      mappings[form.form_key] = connection?.variable_mapping ?? {};
+    }
+
+    setEnabledForms(enabledState);
+    setVariableMappings(mappings);
+    setError("");
+    setSuccess("");
+  }
+
+  function closeFormConnections() {
+    if (savingConnections) return;
+    setConnectingTemplate(null);
+    setSelectedForms([]);
+  }
+
+  async function saveFormConnections() {
+    if (!connectingTemplate) return;
+
+    setSavingConnections(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const existing = formConnections.filter(
+        (item) => item.template_id === connectingTemplate.id
+      );
+
+      for (const form of formRegistry) {
+        const current = existing.find((item) => item.form_key === form.form_key);
+        const shouldConnect = selectedForms.includes(form.form_key);
+
+        if (shouldConnect) {
+          const { data, error: invokeError } =
+            await supabase.functions.invoke("whatsapp-templates", {
+              body: {
+                action: "save_form_connections",
+                template_id: connectingTemplate.id,
+                form_key: form.form_key,
+                is_enabled: enabledForms[form.form_key] ?? true,
+                variable_mapping: variableMappings[form.form_key] ?? {},
+              },
+            });
+
+          if (invokeError) throw invokeError;
+          if (data?.error) throw new Error(data.error);
+        } else if (current) {
+          const { data, error: invokeError } =
+            await supabase.functions.invoke("whatsapp-templates", {
+              body: {
+                action: "delete_form_connection",
+                connection_id: current.id,
+              },
+            });
+
+          if (invokeError) throw invokeError;
+          if (data?.error) throw new Error(data.error);
+        }
+      }
+
+      await loadFormConnections();
+      setConnectingTemplate(null);
+      setSuccess("Template form connections update ho gaye.");
+    } catch (e: any) {
+      let errorMessage = getError(e);
+
+      if (e?.context instanceof Response) {
+        try {
+          const responseBody = await e.context.clone().json();
+          errorMessage =
+            responseBody?.error ||
+            responseBody?.message ||
+            errorMessage;
+        } catch {
+          // Original error message use hoga.
+        }
+      }
+
+      setError(errorMessage);
+      console.error("SAVE CONNECTION ERROR:", e);
+      alert(
+        "Save Error:\n" +
+        errorMessage +
+        "\n\nDetails:\n" +
+        (e?.message || "No message") +
+        "\n\nStatus:\n" +
+        (e?.context?.status || "Unknown")
+      );
+    } finally {
+      setSavingConnections(false);
+    }
+  }
   const activeMedia = mediaOptions.find((m) => m.type === mediaType);
 
   return (
@@ -640,15 +828,215 @@ export default function WhatsAppTemplatesPage() {
                         {template.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3"><div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => startEdit(template)} className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-gray-100"><Pencil className="h-3.5 w-3.5" />Edit</button>
-                      <button type="button" onClick={() => void deleteTemplate(template)} disabled={deleting === template.id} className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50">{deleting === template.id ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}Delete</button>
-                    </div></td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {template.status?.toLowerCase() === "active" && (
+                          <button
+                            type="button"
+                            onClick={() => openFormConnections(template)}
+                            className="flex items-center gap-1 rounded-lg border border-green-200 px-3 py-1.5 text-xs text-green-700 hover:bg-green-50"
+                          >
+                            <LinkIcon className="h-3.5 w-3.5" />
+                            Connect to Form
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => startEdit(template)}
+                          className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs hover:bg-gray-100"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void deleteTemplate(template)}
+                          disabled={deleting === template.id}
+                          className="flex items-center gap-1 rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {deleting === template.id
+                            ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                            : <Trash2 className="h-3.5 w-3.5" />}
+                          Delete
+                        </button>
+                      </div>
+                    </td>
                   </tr>)}
             </tbody>
           </table>
         </div>
       </section>
+
+      {connectingTemplate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
+
+            <div className="flex items-center justify-between border-b p-4">
+              <div>
+                <h2 className="text-lg font-bold">
+                  Connect Template to Form
+                </h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  {connectingTemplate.template_name}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeFormConnections}
+                disabled={savingConnections}
+                className="rounded-lg p-2 hover:bg-gray-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-4">
+              <p className="text-sm text-gray-600">
+                Select the enquiry forms connected to this template.
+              </p>
+
+              {formRegistry.map((form) => {
+                const connected = selectedForms.includes(form.form_key);
+
+                const existing = formConnections.find(
+                  (item) =>
+                    item.template_id === connectingTemplate.id &&
+                    item.form_key === form.form_key
+                );
+
+                return (
+                  <div key={form.form_key} className="rounded-lg border p-3">
+                    <label className="flex cursor-pointer items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={connected}
+                        onChange={(e) => {
+                          setSelectedForms((old) =>
+                            e.target.checked
+                              ? [...old, form.form_key]
+                              : old.filter((key) => key !== form.form_key)
+                          );
+                        }}
+                        className="h-4 w-4 accent-green-600"
+                      />
+
+                      <span className="flex-1 text-sm font-semibold">
+                        {form.form_label}
+                      </span>
+
+                      {existing && (
+                        <span className="text-xs text-green-700">
+                          Already connected
+                        </span>
+                      )}
+                    </label>
+
+                    {connected && (
+                      <div className="ml-7 mt-3 space-y-4">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={enabledForms[form.form_key] ?? true}
+                            onChange={(e) =>
+                              setEnabledForms((old) => ({
+                                ...old,
+                                [form.form_key]: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 accent-green-600"
+                          />
+                          Enable automatic message
+                        </label>
+
+                        {getTemplateVariables(connectingTemplate).length > 0 && (
+                          <div className="space-y-3 rounded-lg bg-gray-50 p-3">
+                            <h3 className="text-sm font-semibold text-gray-800">
+                              Message Variable Mapping
+                            </h3>
+
+                            {getTemplateVariables(connectingTemplate).map((variable) => (
+                              <label key={variable} className="block space-y-1">
+                                <span className="text-sm font-medium text-gray-700">
+                                  Variable {"{{" + variable + "}}"}
+                                </span>
+
+                                <select
+                                  value={
+                                    variableMappings[form.form_key]?.[variable] ?? ""
+                                  }
+                                  onChange={(e) =>
+                                    setVariableMappings((old) => ({
+                                      ...old,
+                                      [form.form_key]: {
+                                        ...(old[form.form_key] ?? {}),
+                                        [variable]: e.target.value,
+                                      },
+                                    }))
+                                  }
+                                  className="w-full rounded-lg border bg-white px-3 py-2 text-sm"
+                                >
+                                  <option value="">Select Form Field</option>
+
+                                  {form.fields.map((field) => (
+                                    <option key={field.value} value={field.value}>
+                                      {field.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+
+                        {getTemplateVariables(connectingTemplate).length === 0 && (
+                          <p className="text-xs text-gray-500">
+                            Is template mein Message Body variables nahi hain.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {loadingConnections && (
+                <p className="text-xs text-gray-500">
+                  Loading existing connections...
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t p-4">
+              <button
+                type="button"
+                onClick={closeFormConnections}
+                disabled={savingConnections}
+                className="rounded-lg border px-4 py-2 text-sm font-semibold hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void saveFormConnections()}
+                disabled={savingConnections || loadingConnections}
+                className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+              >
+                {savingConnections && (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                )}
+
+                {savingConnections ? "Saving..." : "Save Connections"}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
     </main>
   );
 }

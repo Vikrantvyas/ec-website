@@ -161,7 +161,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
 
       <div className="flex-1 flex flex-col min-w-0">
 
-                {pathname !== "/admin/whatsapp/inbox" && (
+        {pathname !== "/admin/whatsapp/inbox" && (
           <>
             {/* DESKTOP HEADER */}
             <div className="hidden md:flex items-center justify-between px-6 h-12 bg-[#0a1f44] text-white">
