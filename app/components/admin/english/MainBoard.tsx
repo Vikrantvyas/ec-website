@@ -390,10 +390,15 @@ export default function MainBoard({
 
               {!studentMode && (
                 <span className="bg-yellow-300 px-2 rounded">
-                  Day {selectedDays?.map((id: any) => {
-                    const d = days?.find((x: any) => x.id === id);
-                    return d?.day_number;
-                  }).join(", ")}
+                  Day {[...new Set([
+                    ...(selectedDays || []).map((id: any) =>
+                      days?.find((d: any) => d.id === id)?.day_number
+                    ),
+                    ...(selectedTopics || []).map((id: any) => {
+                      const topic = topics?.find((t: any) => t.id === id);
+                      return days?.find((d: any) => d.id === topic?.day_id)?.day_number;
+                    })
+                  ].filter((number: any) => number !== undefined && number !== null))].join(", ")}
                 </span>
               )}
 

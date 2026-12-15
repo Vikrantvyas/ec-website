@@ -334,56 +334,83 @@ export default function LeftPanel({
   };
 
 
-  const toggleDay = (id: string) => {
+  const lastSelectedDayRef = useRef<string | null>(null);
+  const shiftKeyRef = useRef(false);
+
+  const toggleDay = (id: string, shiftKey = false) => {
+
+    // SHIFT + CLICK: Select range of days
+    if (shiftKey && lastSelectedDayRef.current) {
+
+      const startIndex = days.findIndex(
+        (d: any) => d.id === lastSelectedDayRef.current
+      );
+
+      const endIndex = days.findIndex(
+        (d: any) => d.id === id
+      );
+
+      if (startIndex !== -1 && endIndex !== -1) {
+
+        const from = Math.min(startIndex, endIndex);
+        const to = Math.max(startIndex, endIndex);
+
+        const rangeDayIds = days
+          .slice(from, to + 1)
+          .map((d: any) => d.id);
+
+        const rangeTopicIds = topics
+          .filter((topic: any) =>
+            rangeDayIds.includes(topic.day_id)
+          )
+          .map((topic: any) => topic.id);
+
+        setSelectedDays((prev: string[]) => [
+          ...new Set([...prev, ...rangeDayIds])
+        ]);
+
+        setSelectedTopics((prev: string[]) => [
+          ...new Set([...prev, ...rangeTopicIds])
+        ]);
+
+        return;
+      }
+    }
+
+    // NORMAL CLICK
+    lastSelectedDayRef.current = id;
 
     const dayTopicIds = topics
-      .filter(
-        (topic: any) => topic.day_id === id
-      )
-      .map(
-        (topic: any) => topic.id
-      );
+      .filter((topic: any) => topic.day_id === id)
+      .map((topic: any) => topic.id);
 
     const allTopicsSelected =
       dayTopicIds.length > 0 &&
-      dayTopicIds.every(
-        (topicId: string) =>
-          selectedTopics.includes(topicId)
+      dayTopicIds.every((topicId: string) =>
+        selectedTopics.includes(topicId)
       );
 
-    // Day checked / all topics selected
-    // → सब uncheck करें
     if (allTopicsSelected) {
 
       setSelectedDays((prev: string[]) =>
-        prev.filter(
-          (dayId: string) => dayId !== id
-        )
+        prev.filter((dayId: string) => dayId !== id)
       );
 
       setSelectedTopics((prev: string[]) =>
-        prev.filter(
-          (topicId: string) =>
-            !dayTopicIds.includes(topicId)
+        prev.filter((topicId: string) =>
+          !dayTopicIds.includes(topicId)
         )
       );
 
       return;
     }
 
-    // Day unchecked / सभी topics select करें
     setSelectedDays((prev: string[]) => [
-      ...new Set([
-        ...prev,
-        id
-      ])
+      ...new Set([...prev, id])
     ]);
 
     setSelectedTopics((prev: string[]) => [
-      ...new Set([
-        ...prev,
-        ...dayTopicIds
-      ])
+      ...new Set([...prev, ...dayTopicIds])
     ]);
   };
   const toggleTopic = (id: string) => {
@@ -1118,31 +1145,49 @@ export default function LeftPanel({
 
   }, []);
   useEffect(() => {
+  const handleKey = (e: KeyboardEvent) => {
 
-    const handleKey = (e: KeyboardEvent) => {
+    // ESC → Cancel
+    if (e.key === "Escape") {
+      setShowPopup(false);
+    }
 
-      // ESC → Cancel
-      if (e.key === "Escape") {
-        setShowPopup(false);
+    // Ctrl + S → Save
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === "s"
+    ) {
+      e.preventDefault();
+
+      if (showPopup) {
+        handleSave();
       }
+    }
 
-      // Ctrl + S → Save
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        if (showPopup) {
-          handleSave();
-        }
-      }
+    // Ctrl + Shift + X → Clear all selections
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      e.shiftKey &&
+      e.key.toLowerCase() === "x"
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
 
-    };
+      setSelectedDays([]);
+      setSelectedTopics([]);
 
-    window.addEventListener("keydown", handleKey);
+      lastSelectedDayRef.current = null;
+      shiftKeyRef.current = false;
+    }
+  };
 
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-    };
+  window.addEventListener("keydown", handleKey, true);
 
-  }, [showPopup, editText]);
+  return () => {
+    window.removeEventListener("keydown", handleKey, true);
+  };
+
+}, [showPopup, editText]);
   const filteredImageTopics =
     imageTopics.filter((topic: any) => {
       if (imageMediaType === "images") {
@@ -1469,149 +1514,158 @@ export default function LeftPanel({
           >
 
             <div className="flex flex-col">
+              <div className="flex flex-col">
 
-              {days.map((d: any) => {
 
-                const dayTopics = topics.filter(
-                  (t: any) => t.day_id === d.id
-                );
+                {days.map((d: any) => {
 
-                const dayTopicIds = dayTopics.map(
-                  (topic: any) => topic.id
-                );
-
-                const isSelected =
-                  dayTopicIds.length > 0 &&
-                  dayTopicIds.every(
-                    (topicId: string) =>
-                      selectedTopics.includes(topicId)
+                  const dayTopics = topics.filter(
+                    (t: any) => t.day_id === d.id
                   );
-                const isDayExpanded =
-                  expandedDays.includes(d.id);
-                const hasTopics = dayTopics.length > 0;
 
-                return (
-                  <div
-                    key={d.id}
-                    id={`day-item-${d.id}`}
-                    className="flex flex-col w-full"
-                  >
+                  const dayTopicIds = dayTopics.map(
+                    (topic: any) => topic.id
+                  );
 
-                    {/* DAY ROW */}
+                  const isSelected =
+                    dayTopicIds.length > 0 &&
+                    dayTopicIds.every(
+                      (topicId: string) =>
+                        selectedTopics.includes(topicId)
+                    );
+                  const isDayExpanded =
+                    expandedDays.includes(d.id);
+                  const hasTopics = dayTopics.length > 0;
+
+                  return (
                     <div
-                      className={`sticky top-0 z-10 flex shrink-0 items-center justify-between w-full py-1 px-1 text-[13px] cursor-pointer bg-white hover:bg-gray-100 ${isSelected
-                        ? "text-blue-700"
-                        : "text-gray-800"
-                        }`}
-                      onContextMenu={(e) =>
-                        handleContextMenu(e, "day", d)
-                      }
-                      onClick={() => {
-                        if (hasTopics) {
-                          setExpandedDays((prev: string[]) =>
-                            prev.includes(d.id)
-                              ? prev.filter(dayId => dayId !== d.id)
-                              : [...prev, d.id]
-                          );
-                        }
-                      }}
+                      key={d.id}
+                      id={`day-item-${d.id}`}
+                      className="flex flex-col w-full"
                     >
 
+                      {/* DAY ROW */}
+                      <div
+                        className={`sticky top-0 z-10 flex shrink-0 items-center justify-between w-full py-1 px-1 text-[13px] cursor-pointer bg-white hover:bg-gray-100 ${isSelected
+                          ? "text-blue-700"
+                          : "text-gray-800"
+                          }`}
+                        onContextMenu={(e) =>
+                          handleContextMenu(e, "day", d)
+                        }
+                        onClick={() => {
+                          if (hasTopics) {
+                            setExpandedDays((prev: string[]) =>
+                              prev.includes(d.id)
+                                ? prev.filter(dayId => dayId !== d.id)
+                                : [...prev, d.id]
+                            );
+                          }
+                        }}
+                      >
 
-                      <div className="flex items-center gap-2 min-w-0">
 
-                        <input
-                          type="checkbox"
-                          className="w-3.5 h-3.5 shrink-0"
-                          checked={isSelected}
-                          onClick={(e) => e.stopPropagation()}
-                          onChange={() => toggleDay(d.id)}
-                        />
+                        <div className="flex items-center gap-2 min-w-0">
 
-                        <span className="truncate">
-                          {String(d.day_number).padStart(2, "0")}
-                          {d.title ? ` · ${d.title}` : ""}
-                        </span>
+                          <input
+                            type="checkbox"
+                            className="w-3.5 h-3.5 shrink-0"
+                            checked={isSelected}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              shiftKeyRef.current = e.shiftKey;
+                            }}
+                            onChange={() => {
+                              toggleDay(d.id, shiftKeyRef.current);
+                              shiftKeyRef.current = false;
+                            }}
+                          />
 
+                          <span className="truncate">
+                            {String(d.day_number).padStart(2, "0")}
+                            {d.title ? ` · ${d.title}` : ""}
+                          </span>
+
+                        </div>
+
+                        {hasTopics && (
+                          <span className="font-bold text-[13px] shrink-0">
+                            {isSelected ? "−" : "+"}
+                          </span>
+                        )}
                       </div>
 
-                      {hasTopics && (
-                        <span className="font-bold text-[13px] shrink-0">
-                          {isSelected ? "−" : "+"}
-                        </span>
+                      {/* TOPICS */}
+                      {isDayExpanded && hasTopics && (
+
+                        <div className="flex flex-col ml-4 gap-1 pb-1">
+
+                          {dayTopics.map((t: any) => {
+
+                            const count =
+                              t.sentence_count !== undefined
+                                ? t.sentence_count
+                                : t.vocabulary?.[0]?.count || 0;
+
+                            const isTopicSelected =
+                              selectedTopics.includes(t.id);
+
+                            return (
+                              <label
+                                key={t.id}
+                                onContextMenu={(e) =>
+                                  handleContextMenu(e, "topic", t)
+                                }
+                                className={`flex shrink-0 items-center justify-between w-full px-2 py-1 rounded text-[13px] cursor-pointer ${isTopicSelected
+                                  ? "bg-green-600 text-white"
+                                  : "bg-gray-100"
+                                  }`}
+                              >
+
+                                <div className="flex items-center gap-2 min-w-0">
+
+                                  <input
+                                    type="checkbox"
+                                    className="w-3.5 h-3.5 shrink-0"
+                                    checked={isTopicSelected}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={() => toggleTopic(t.id)}
+                                  />
+
+                                  <span className="truncate">
+                                    {t.topic_name}
+                                  </span>
+
+                                </div>
+
+                                {count > 0 && (
+                                  <span className="text-xs shrink-0 ml-2">
+                                    ({count})
+                                  </span>
+                                )}
+
+                              </label>
+                            );
+
+                          })}
+
+                        </div>
+
                       )}
+
                     </div>
+                  );
 
-                    {/* TOPICS */}
-                    {isDayExpanded && hasTopics && (
+                })}
 
-                      <div className="flex flex-col ml-4 gap-1 pb-1">
 
-                        {dayTopics.map((t: any) => {
-
-                          const count =
-                            t.sentence_count !== undefined
-                              ? t.sentence_count
-                              : t.vocabulary?.[0]?.count || 0;
-
-                          const isTopicSelected =
-                            selectedTopics.includes(t.id);
-
-                          return (
-                            <label
-                              key={t.id}
-                              onContextMenu={(e) =>
-                                handleContextMenu(e, "topic", t)
-                              }
-                              className={`flex shrink-0 items-center justify-between w-full px-2 py-1 rounded text-[13px] cursor-pointer ${isTopicSelected
-                                ? "bg-green-600 text-white"
-                                : "bg-gray-100"
-                                }`}
-                            >
-
-                              <div className="flex items-center gap-2 min-w-0">
-
-                                <input
-                                  type="checkbox"
-                                  className="w-3.5 h-3.5 shrink-0"
-                                  checked={isTopicSelected}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={() => toggleTopic(t.id)}
-                                />
-
-                                <span className="truncate">
-                                  {t.topic_name}
-                                </span>
-
-                              </div>
-
-                              {count > 0 && (
-                                <span className="text-xs shrink-0 ml-2">
-                                  ({count})
-                                </span>
-                              )}
-
-                            </label>
-                          );
-
-                        })}
-
-                      </div>
-
-                    )}
-
-                  </div>
-                );
-
-              })}
+              </div>
 
             </div>
 
           </div>
         </>
       )}
-
-      {/* RIGHT CLICK MENU */}
 
       {/* RIGHT CLICK MENU */}
       {menu && (
