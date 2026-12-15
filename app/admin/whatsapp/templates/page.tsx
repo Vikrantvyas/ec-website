@@ -77,13 +77,16 @@ function getComponents(components: any[]) {
 
 function getTemplateVariables(template: Template): string[] {
   const parts = getComponents(template.components ?? []);
-  const matches = parts.body.match(/\{\{\s*(\d+)\s*\}\}/g) ?? [];
+  const matches: string[] =
+    parts.body.match(/\{\{\s*(\d+)\s*\}\}/g) ?? [];
 
-  return Array.from(
-    new Set(
-      matches.map((item) => item.replace(/[{}\s]/g, ""))
-    )
-  ).sort((a, b) => Number(a) - Number(b));
+  const variables = new Set<string>(
+    matches.map((item: string) => item.replace(/[{}\s]/g, ""))
+  );
+
+  return Array.from(variables).sort(
+    (a: string, b: string) => Number(a) - Number(b)
+  );
 }
 
 export default function WhatsAppTemplatesPage() {
