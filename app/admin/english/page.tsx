@@ -181,16 +181,7 @@ export default function EnglishPage() {
     setHighlightIndex(null);
     fetchSentences();
   }, [selectedTopics, selectedDays]);
-  useEffect(() => {
-    const filteredTopics = selectedTopics.filter(topicId => {
-      const topic = topics.find(t => t.id === topicId);
-      return topic && selectedDays.includes(topic.day_id);
-    });
-
-    if (filteredTopics.length !== selectedTopics.length) {
-      setSelectedTopics(filteredTopics);
-    }
-  }, [selectedDays, topics]);
+ 
 
 
   const fetchCourses = async () => {

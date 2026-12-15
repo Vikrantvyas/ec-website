@@ -102,24 +102,7 @@ export default function Controls({
         </button>
       )}
 
-      {!studentMode && !isConversation && !isImageExplanation && (
-        <button
-          onClick={prevTopic}
-          className={`${toolBtn} font-medium text-indigo-700`}
-        >
-          ← T
-        </button>
-      )}
-
-      {!studentMode && !isConversation && !isImageExplanation && (
-        <button
-          onClick={nextTopic}
-          className={`${toolBtn} font-medium text-orange-700`}
-        >
-          T →
-        </button>
-      )}
-
+      
       {!studentMode && (
         <>
           {/* CHECKBOX GROUP */}
