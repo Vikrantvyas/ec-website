@@ -132,6 +132,7 @@ function EnquiryPage() {
         site_source: searchParams.get("site_source"),
     };
     const [submitted, setSubmitted] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [submittedLeadId, setSubmittedLeadId] = useState<string | null>(null);
     const [started, setStarted] = useState(false);
     const [checkingDuplicate, setCheckingDuplicate] = useState(false);
@@ -246,6 +247,9 @@ function EnquiryPage() {
         e: React.FormEvent<HTMLFormElement>
     ) => {
         e.preventDefault();
+
+        if (isSubmitting) return;
+
         const urlSource =
             typeof window !== "undefined"
                 ? new URLSearchParams(window.location.search).get("source")
@@ -263,6 +267,8 @@ function EnquiryPage() {
         ) {
             return;
         }
+
+        setIsSubmitting(true);
 
         let error;
         let submittedId: string | null = editingExistingId;
@@ -326,11 +332,14 @@ function EnquiryPage() {
             );
 
             if (error.code === "23505") {
+                setIsSubmitting(false);
                 alert(
-                    "आपकी enquiry पहले ही दर्ज है। कृपया Demo Class की जानकारी के लिए WhatsApp Community Join करें।"
+                    "आपकी enquiry पहले ही दर्ज है। कृपया English Club से संपर्क करें।"
                 );
                 return;
             }
+
+            setIsSubmitting(false);
 
             alert(
                 "जानकारी जमा नहीं हो पाई। कृपया दोबारा प्रयास करें।"
@@ -602,142 +611,54 @@ function EnquiryPage() {
         );
     }
     if (submitted) {
-        const communityData = {
-            "सुबह 8 से 11 के बीच": {
-                buttonText: "Join 8–11 WhatsApp Community",
-                link: "https://chat.whatsapp.com/IZEW8r7qukL2kDi4q4NGOE",
-            },
-            "दोपहर 11 से 4 के बीच": {
-                buttonText: "Join 11–4 WhatsApp Community",
-                link: "https://chat.whatsapp.com/GGtaS8m3PUPCW38Eua13Hf",
-            },
-            "शाम 4 से 7 के बीच": {
-                buttonText: "Join 4–7 WhatsApp Community",
-                link: "https://chat.whatsapp.com/LP9vhD6uQwuE35tzQl0Afk",
-            },
-            "शाम 7 के बाद": {
-                buttonText: "Join After 7 PM WhatsApp Community",
-                link: "https://chat.whatsapp.com/KPIrjlVn6ju1aljRoOFDWl",
-            },
-        } as const;
-
-        const communityKey = getCommunityKey(formData.demo_class_time);
-
-        const selectedCommunity = communityData[
-            communityKey as keyof typeof communityData
-        ];
-
         return (
-            <main className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-green-50 px-4 py-8">
-                <div className="mx-auto w-full max-w-2xl">
-
-                    {/* MAIN CARD */}
+            <main className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-green-50 flex items-center justify-center px-4 py-8">
+                <div className="mx-auto w-full max-w-xl">
                     <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-xl">
 
                         {/* SUCCESS HEADER */}
-                        <div className="px-5 pt-7 text-center sm:px-8 sm:pt-8">
+                        <div className="px-6 py-10 text-center sm:px-8">
 
-                            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 shadow-sm">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-green-600 text-2xl text-white">
+                            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100">
+                                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-600 text-3xl text-white">
                                     ✓
                                 </div>
                             </div>
 
-                            <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
-                                अब सबसे महत्वपूर्ण कदम
+                            <h1 className="mt-6 text-2xl font-extrabold text-gray-900 sm:text-3xl">
+                                Enquiry Successfully Submitted!
                             </h1>
 
-                            <div className="mx-auto mt-4 max-w-xl">
-                                <p className="text-base leading-7 text-gray-700 sm:text-lg">
-                                    {" "}
-                                    <span className="font-extrabold text-blue-700">
-                                        {formData.demo_class_time}
-                                    </span>{" "}
-                                    वाले स्टूडेंट्स की हमने एक{" "}
-                                    <span className="font-bold text-gray-900">
-                                        WhatsApp Community
-                                    </span>{" "}
-                                    बनाई है।
-                                </p>
-                            </div>
-                        </div>
-
-
-                        {/* COMMUNITY CTA */}
-                        {selectedCommunity && (
-                            <div className="mx-5 mt-6 rounded-2xl border-2 border-green-200 bg-gradient-to-br from-green-50 to-emerald-50 p-5 sm:mx-8 sm:p-6">
-
-                                {/* PURPOSE */}
-                                <p className="text-base font-bold leading-7 text-gray-900 text-center sm:text-lg">
-                                    📢 प्रतिदिन होने वाली डेमो क्लास के टाइम,
-                                    लिंक और अन्य अपडेट्स के लिए
-                                    Community ज्वाइन करें 👇
-                                </p>
-
-                                {/* JOIN BUTTON */}
-                                <a
-                                    href={selectedCommunity.link}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={async (e) => {
-                                        e.preventDefault();
-
-                                        if (!submittedLeadId) {
-                                            window.open(
-                                                selectedCommunity.link,
-                                                "_blank",
-                                                "noopener,noreferrer"
-                                            );
-                                            return;
-                                        }
-
-                                        const newWindow = window.open(
-                                            "about:blank",
-                                            "_blank"
-                                        );
-
-                                        const { error } = await supabase
-                                            .from("meta_leads")
-                                            .update({
-                                                community_button_clicked: true,
-                                                community_button_clicked_at: new Date().toISOString(),
-                                            })
-                                            .eq("id", submittedLeadId);
-
-                                        if (error) {
-                                            console.error(
-                                                "Community button tracking error:",
-                                                error
-                                            );
-                                        }
-
-                                        if (newWindow) {
-                                            newWindow.location.href = selectedCommunity.link;
-                                        } else {
-                                            window.location.href = selectedCommunity.link;
-                                        }
-                                    }}
-                                    className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-5 py-4 text-base font-extrabold text-white shadow-lg transition hover:bg-green-700 hover:shadow-xl active:scale-[0.99] sm:text-lg"
-                                >
-                                    <span className="text-2xl"></span>
-                                    {selectedCommunity.buttonText}
-                                    <span className="text-xl">→</span>
-                                </a>
-
-
-
-
-                            </div>
-                        )}
-
-                        {/* FOOTER */}
-                        <div className="px-5 py-6 text-center sm:px-8">
-                            <p className="text-lg font-extrabold text-gray-900">
-                                आप अगर ऊपर दिए हरे बटन को दबा कर कम्‍यूनिटी ज्‍वाईन नहीं करेंगे तो आपको डेमो क्‍लास की लिंक नहीं मिल पाएगी - English Club
+                            <p className="mt-4 text-base leading-7 text-gray-700 sm:text-lg">
+                                आपकी जानकारी सफलतापूर्वक दर्ज हो गई है।
                             </p>
 
+                            {/* WHATSAPP MESSAGE */}
+                            <div className="mt-7 rounded-2xl border border-green-200 bg-green-50 p-5">
+
+                                <div className="flex justify-center">
+                                    <span className="text-4xl">📱</span>
+                                </div>
+
+                                <p className="mt-3 text-lg font-bold leading-7 text-gray-900">
+                                    आगे की जानकारी आपके WhatsApp Number पर भेजी जा रही है।
+                                </p>
+
+                                <p className="mt-2 text-sm text-gray-600">
+                                    कृपया अपना WhatsApp चेक करें।
+                                </p>
+
+                            </div>
 
                         </div>
+
+                        {/* FOOTER */}
+                        <div className="border-t border-gray-100 px-6 py-5 text-center">
+                            <p className="font-extrabold text-gray-900">
+                                English Club
+                            </p>
+                        </div>
+
                     </div>
                 </div>
             </main>
@@ -1209,9 +1130,20 @@ function EnquiryPage() {
 
                                         <button
                                             type="submit"
-                                            className="mt-6 w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white transition hover:bg-blue-700"
+                                            disabled={isSubmitting}
+                                            className={`mt-6 w-full rounded-lg px-4 py-3 font-semibold text-white transition ${isSubmitting
+                                                    ? "cursor-not-allowed bg-blue-400"
+                                                    : "bg-blue-600 hover:bg-blue-700"
+                                                }`}
                                         >
-                                            Free Demo Class के टाईम और लिंक के लिए क्लिक करें  →
+                                            {isSubmitting ? (
+                                                <span className="flex items-center justify-center gap-2">
+                                                    <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+                                                    कृपया प्रतीक्षा करें...
+                                                </span>
+                                            ) : (
+                                                "Free Demo Class के टाईम और लिंक के लिए क्लिक करें →"
+                                            )}
                                         </button>
                                     </div>
                                 )}
