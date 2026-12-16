@@ -36,11 +36,21 @@ type BotNode = {
     id: string;
     questionName?: string;
     question: string;
-    type: "buttons" | "list" | "text" | "url_button";
+    type: "buttons" | "list" | "text" | "url_button" | "image" | "video" | "document";
     options: BotOption[];
     listButtonText?: string;
     urlButtonText?: string;
     urlButtonUrl?: string;
+
+    // Common media fields
+    mediaUrl?: string;
+    mediaCaption?: string;
+    mediaFileName?: string;
+    mediaMimeType?: string;
+
+    // Legacy video fields (existing bots compatibility)
+    videoUrl?: string;
+    videoCaption?: string;
     delayMinutes?: number;
     followUpEnabled?: boolean;
     followUpMinutes?: number;
@@ -122,6 +132,10 @@ function normalizeFlow(value: unknown): BotFlow {
             nodes: flowValue.nodes.map((node, index) => ({
                 ...node,
                 questionName: node.questionName?.trim() || `Question ${index + 1}`,
+                mediaUrl: node.mediaUrl ?? node.videoUrl ?? "",
+                mediaCaption: node.mediaCaption ?? node.videoCaption ?? "",
+                mediaFileName: node.mediaFileName ?? "",
+                mediaMimeType: node.mediaMimeType ?? "",
                 listButtonText: node.listButtonText ?? "Options",
                 delayMinutes: node.delayMinutes ?? 0,
                 followUpEnabled: node.followUpEnabled ?? false,
@@ -160,7 +174,12 @@ function getQuestionStatus(
     node: BotNode,
     allNodes: BotNode[]
 ): "pending" | "connected" | "end" | "url" {
-    if (node.type === "text") {
+    if (
+        node.type === "text" ||
+        node.type === "image" ||
+        node.type === "video" ||
+        node.type === "document"
+    ) {
         return "end";
     }
 
@@ -205,6 +224,7 @@ export default function WhatsAppBotsPage() {
     const [bots, setBots] = useState<BotTemplate[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [uploadingNodeId, setUploadingNodeId] = useState<string | null>(null);
     const [search, setSearch] = useState("");
     const [view, setView] = useState<"templates" | "builder">("templates");
     const [builderTab, setBuilderTab] = useState<"form" | "flow">("form");
@@ -419,7 +439,63 @@ export default function WhatsAppBotsPage() {
             ),
         }));
     }
+    async function uploadBotMedia(nodeId: string, file: File) {
+        setError("");
+        setNotice("");
 
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "video/mp4",
+            "application/pdf",
+        ];
+
+        if (!allowedTypes.includes(file.type.toLowerCase())) {
+            setError("केवल JPG, PNG, MP4 और PDF files upload कर सकते हैं।");
+            return;
+        }
+
+        if (file.size <= 0 || file.size > 50 * 1024 * 1024) {
+            setError("File का size 50 MB से अधिक नहीं होना चाहिए।");
+            return;
+        }
+
+        setUploadingNodeId(nodeId);
+
+        try {
+            const formData = new FormData();
+            formData.append("file", file);
+
+            const { data, error: uploadError } =
+                await supabase.functions.invoke("whatsapp-media-upload", {
+                    body: formData,
+                });
+
+            if (uploadError) {
+                throw new Error(uploadError.message);
+            }
+
+            if (!data?.success || !data?.public_url) {
+                throw new Error(data?.error || "Media upload नहीं हो पाया।");
+            }
+
+            updateNode(nodeId, {
+                mediaUrl: data.public_url,
+                mediaFileName: data.file_name,
+                mediaMimeType: data.mime_type,
+            });
+
+            setNotice(`${file.name} सफलतापूर्वक upload हो गई।`);
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "Media upload में समस्या आई।"
+            );
+        } finally {
+            setUploadingNodeId(null);
+        }
+    }
     function addNode() {
         const newNode: BotNode = {
             id: makeId(),
@@ -686,9 +762,45 @@ export default function WhatsAppBotsPage() {
                 }
             }
 
-            if (!node.question.trim()) {
+            if (
+                !["video", "image", "document"].includes(node.type) &&
+                !node.question.trim()
+            ) {
                 setError("हर Question का Text भरें।");
                 return;
+            }
+
+            if (["image", "video", "document"].includes(node.type)) {
+                if (!node.mediaUrl?.trim()) {
+                    setError(
+                        `${node.type === "image" ? "Image" : node.type === "video" ? "Video" : "Document"} upload करना जरूरी है।`
+                    );
+                    return;
+                }
+
+                if (
+                    (node.type === "image" || node.type === "video") &&
+                    !node.mediaCaption?.trim()
+                ) {
+                    setError(
+                        `${node.type === "image" ? "Image" : "Video"} Caption लिखना जरूरी है।`
+                    );
+                    return;
+                }
+
+                const expectedMimeTypes: Record<string, string[]> = {
+                    image: ["image/jpeg", "image/png"],
+                    video: ["video/mp4"],
+                    document: ["application/pdf"],
+                };
+
+                if (
+                    node.mediaMimeType &&
+                    !expectedMimeTypes[node.type].includes(node.mediaMimeType)
+                ) {
+                    setError("Media file का format सही नहीं है।");
+                    return;
+                }
             }
 
             if (
@@ -2071,6 +2183,9 @@ export default function WhatsAppBotsPage() {
                                                                                         <option value="list">List Message</option>
                                                                                         <option value="text">Text Question</option>
                                                                                         <option value="url_button">URL Button</option>
+                                                                                        <option value="image">Image Message</option>
+                                                                                        <option value="video">Video Message</option>
+                                                                                        <option value="document">Document Message</option>
                                                                                     </select>
                                                                                 </div>
 
@@ -2121,7 +2236,9 @@ export default function WhatsAppBotsPage() {
                                                         </div>
 
                                                         <div className="mt-2 space-y-3">
-                                                            {expandedNodeId === node.id && !(index === 0 && selectedTemplateId) ? (
+                                                            {expandedNodeId === node.id &&
+                                                                !["video", "image", "document"].includes(node.type) &&
+                                                                !(index === 0 && selectedTemplateId) ? (
                                                                 <textarea
                                                                     id={`bot-question-input-${node.id}`}
                                                                     className="w-full min-h-[100px] rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm leading-6 text-slate-700 outline-none focus:ring-2 focus:ring-emerald-100"
@@ -2135,7 +2252,7 @@ export default function WhatsAppBotsPage() {
                                                                     }
                                                                     placeholder="ग्राहक को क्या प्रश्न भेजना है?"
                                                                 />
-                                                            ) : (
+                                                            ) : node.type === "video" ? null : (
                                                                 <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
                                                                     {index === 0 && selectedTemplateId
                                                                         ? (() => {
@@ -2360,6 +2477,104 @@ export default function WhatsAppBotsPage() {
                                                             </p>
                                                         </div>
                                                     )}
+                                                    {["image", "video", "document"].includes(node.type) && (
+    <div className="mb-4 space-y-3 rounded-xl border border-purple-200 bg-purple-50/50 p-4">
+        <p className="text-sm font-semibold text-slate-800">
+            {node.type === "image"
+                ? "Image Message Settings"
+                : node.type === "video"
+                    ? "Video Message Settings"
+                    : "Document Message Settings"}
+        </p>
+
+        <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+            Upload {node.type === "image" ? "Image" : node.type === "video" ? "Video" : "PDF Document"}
+
+            <input
+                type="file"
+                accept={
+                    node.type === "image"
+                        ? "image/jpeg,image/png"
+                        : node.type === "video"
+                            ? "video/mp4"
+                            : "application/pdf"
+                }
+                className={`${field} file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-700`}
+                disabled={uploadingNodeId === node.id}
+                onChange={(event) => {
+                    const file = event.target.files?.[0];
+
+                    if (file) {
+                        void uploadBotMedia(node.id, file);
+                    }
+
+                    event.target.value = "";
+                }}
+            />
+        </label>
+
+        {uploadingNodeId === node.id && (
+            <p className="text-sm font-medium text-blue-700">
+                <LoaderCircle size={15} className="mr-1 inline animate-spin" />
+                Uploading media...
+            </p>
+        )}
+
+        {node.mediaUrl && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                <p className="break-all text-xs text-slate-500">
+                    {node.mediaFileName || "Uploaded Media"}
+                </p>
+
+                {node.type === "image" && (
+                    <img
+                        src={node.mediaUrl}
+                        alt="Uploaded image preview"
+                        className="max-h-64 rounded-lg object-contain"
+                    />
+                )}
+
+                {node.type === "video" && (
+                    <video
+                        controls
+                        preload="metadata"
+                        className="max-h-64 w-full rounded-lg bg-black"
+                        src={node.mediaUrl}
+                    />
+                )}
+
+                {node.type === "document" && (
+                    <a
+                        href={node.mediaUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-sm font-semibold text-blue-700 underline"
+                    >
+                        View PDF Document
+                    </a>
+                )}
+            </div>
+        )}
+
+        {(node.type === "image" || node.type === "video") && (
+            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                {node.type === "image" ? "Image Caption" : "Video Caption"}
+
+                <textarea
+                    className={field}
+                    rows={3}
+                    value={node.mediaCaption ?? ""}
+                    onChange={(event) =>
+                        updateNode(node.id, {
+                            mediaCaption: event.target.value,
+                        })
+                    }
+                    placeholder="Media के साथ भेजने के लिए Caption लिखें..."
+                />
+            </label>
+        )}
+    </div>
+)}
                                                     {(node.type === "buttons" || node.type === "list") && (
                                                         <div className="space-y-3">
 
