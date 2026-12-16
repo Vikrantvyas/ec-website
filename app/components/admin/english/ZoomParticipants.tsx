@@ -16,6 +16,7 @@ export default function ZoomParticipants() {
   const [error, setError] = useState("");
   const [isOpen, setIsOpen] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [completedParticipants, setCompletedParticipants] = useState<string[]>([]);
 
   const fetchParticipants = useCallback(async () => {
     const { data, error: fetchError } = await supabase
@@ -89,8 +90,8 @@ export default function ZoomParticipants() {
       </button>
 
       {isOpen && (
-        <div className="max-h-[42vh] overflow-y-auto">
-          
+        <div className="max-h-[42vh] overflow-y-auto overscroll-y-contain">
+
 
           {loading ? (
             <div className="px-4 py-6 text-center text-sm text-gray-500">
@@ -103,32 +104,62 @@ export default function ZoomParticipants() {
           ) : visibleParticipants.length === 0 ? (
             <div className="px-4 py-6 text-center">
               <p className="text-sm font-medium text-gray-700">No participants right now</p>
-              
+
             </div>
           ) : (
-            <ul className="divide-y divide-gray-100">
-              {visibleParticipants.map((participant, index) => (
-                <li
-                  key={`${participant.meeting_id}-${participant.participant_id}`}
-                  className="flex items-center gap-3 px-4 py-3"
-                >
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-semibold text-blue-700">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-gray-800">
-                      {participant.participant_name || "Unknown participant"}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] text-green-600">
-                      In meeting
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <div className="px-3 pt-2">
+  {completedParticipants.length > 0 && (
+    <div className="flex justify-end mb-2">
+      <button
+        type="button"
+        onClick={() => setCompletedParticipants([])}
+        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+      >
+        Reset Activity
+      </button>
+    </div>
+  )}
+
+  <ul className="flex flex-col gap-1 pb-2">
+    {visibleParticipants.map((participant, index) => {
+      const participantKey = `${participant.meeting_id}-${participant.participant_id}`;
+      const isCompleted = completedParticipants.includes(participantKey);
+
+      return (
+        <li
+          key={participantKey}
+          className={`flex items-center gap-2 text-sm ${
+            isCompleted ? "text-green-700" : "text-gray-800"
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={isCompleted}
+            onChange={(e) => {
+              setCompletedParticipants((prev) =>
+                e.target.checked
+                  ? [...prev, participantKey]
+                  : prev.filter((id) => id !== participantKey)
+              );
+            }}
+            className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-green-600"
+          />
+
+          <span className="w-5 shrink-0 text-right text-gray-500">
+            {index + 1}.
+          </span>
+
+          <span className="min-w-0 truncate">
+            {participant.participant_name || "Unknown participant"}
+          </span>
+        </li>
+      );
+    })}
+  </ul>
+</div>
           )}
 
-         
+
         </div>
       )}
     </section>
