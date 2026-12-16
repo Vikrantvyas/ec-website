@@ -319,10 +319,14 @@ export default function WhiteBoard() {
         onClick={addText}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
-        style={{
-          backgroundImage:
-            "repeating-linear-gradient(to bottom, #e5e7eb 0px, #e5e7eb 1px, transparent 1px, transparent 32px)"
-        }}
+       style={{
+  backgroundColor: "#ffffff",
+  backgroundImage:
+    "repeating-linear-gradient(to bottom, #e5e7eb 0px, #e5e7eb 1px, transparent 1px, transparent 32px)",
+  backgroundSize: `100% ${LINE_HEIGHT}px`,
+  backgroundRepeat: "repeat",
+  backgroundPosition: "top left",
+}}
       >
 
         {items.map(item => (
@@ -417,8 +421,8 @@ export default function WhiteBoard() {
             selected={selectedTableId === table.id}
             onMouseDown={handleTableMouseDown}
             onDelete={(id) =>
-  setTables(prev => prev.filter(table => table.id !== id))
-}
+              setTables(prev => prev.filter(table => table.id !== id))
+            }
           />
         ))}
       </div>

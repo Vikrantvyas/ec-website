@@ -29,6 +29,8 @@ export default function Controls({
   setShowGrammar,
   showImages,
   setShowImages,
+  showMemes,
+  setShowMemes,
   layout,
   setLayout,
   studentMode = false
@@ -102,7 +104,7 @@ export default function Controls({
         </button>
       )}
 
-      
+
       {!studentMode && (
         <>
           {/* CHECKBOX GROUP */}
@@ -153,8 +155,16 @@ export default function Controls({
               Img
             </label>
 
-          </div>
+            <label className="flex items-center gap-1 text-[13px] font-normal text-gray-700">
+              <input
+                type="checkbox"
+                checked={showMemes}
+                onChange={() => setShowMemes((p: any) => !p)}
+              />
+              Memes
+            </label>
 
+          </div>
           {/* LAYOUT GROUP */}
           <div className="flex items-center gap-3 pl-4 border-l border-gray-300">
 

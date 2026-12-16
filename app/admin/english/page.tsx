@@ -31,7 +31,9 @@ export default function EnglishPage() {
   const [switchLanguageMode, setSwitchLanguageMode] = useState(false);
   const [showLeft, setShowLeft] = useState(false);
   const [showGrammar, setShowGrammar] = useState(false);
+
   const [showImages, setShowImages] = useState(false);
+  const [showMemes, setShowMemes] = useState(false);
   const [selectedGrammarTableId, setSelectedGrammarTableId] = useState("");
   const [selectedImageId, setSelectedImageId] = useState("");
   const [selectedReactionMeme, setSelectedReactionMeme] = useState<any>(null);
@@ -181,7 +183,7 @@ export default function EnglishPage() {
     setHighlightIndex(null);
     fetchSentences();
   }, [selectedTopics, selectedDays]);
- 
+
 
 
   const fetchCourses = async () => {
@@ -763,6 +765,8 @@ export default function EnglishPage() {
               selectedReactionMeme={selectedReactionMeme}
               showImages={showImages}
               setShowImages={setShowImages}
+              showMemes={showMemes}
+              setShowMemes={setShowMemes}
               isConversation={isConversation}
               isImageExplanation={isImageExplanation}
               isMCQ={selectedCourseName === "MCQ"}
@@ -829,21 +833,25 @@ export default function EnglishPage() {
             setLayout={setLayout}
             showImages={showImages}
             setShowImages={setShowImages}
+            showMemes={showMemes}
+            setShowMemes={setShowMemes}
           />
 
-          <MemePanel
-            onSelectMeme={(meme: any) => {
-              setSelectedReactionMeme((prev: any) =>
-                prev?.id === meme.id ? null : meme
-              );
-            }}
-          />
+          {showMemes && (
+            <MemePanel
+              onSelectMeme={(meme: any) => {
+                setSelectedReactionMeme((prev: any) =>
+                  prev?.id === meme.id ? null : meme
+                );
+              }}
+            />
+          )}
 
         </div>
         <ZoomParticipants />
       </div>
 
- 
+
 
     </div>
   );
