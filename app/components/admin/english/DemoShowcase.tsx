@@ -66,6 +66,7 @@ export default function DemoShowcase({
 
     const [selectedVideoTopicId, setSelectedVideoTopicId] = useState<string>("");
     const [selectedVideoIndex, setSelectedVideoIndex] = useState(0);
+    const [selectedDemoCourseId, setSelectedDemoCourseId] = useState("");
     const [mcqQuestions, setMcqQuestions] = useState<any[]>([]);
     const [selectedMCQIndex, setSelectedMCQIndex] = useState(0);
     const [reactionMemes, setReactionMemes] = useState<any[]>([]);
@@ -81,20 +82,22 @@ export default function DemoShowcase({
 
     const activeCourseId =
         activeTabType === "course"
-            ? (
-                courses.find(
-                    (course: any) =>
-                        course.id ===
-                        activeTab?.tab_key?.replace("course:", "")
-                )?.id
-                ||
-                courses.find(
-                    (course: any) =>
-                        course.name === activeTab?.tab_name
-                )?.id
-                ||
-                ""
-            )
+            ? activeTab?.tab_name === "40 Classes Pro"
+                ? selectedDemoCourseId
+                : (
+                    courses.find(
+                        (course: any) =>
+                            course.id ===
+                            activeTab?.tab_key?.replace("course:", "")
+                    )?.id
+                    ||
+                    courses.find(
+                        (course: any) =>
+                            course.name === activeTab?.tab_name
+                    )?.id
+                    ||
+                    ""
+                )
             : "";
     const activeCourseName =
         courses.find(
@@ -778,7 +781,7 @@ LOAD COURSE TOPICS FOR DEMO
                                             : "text-gray-700 hover:text-blue-600"
                                             }`}
                                     >
-                                        {tab.tab_name}
+                                        {tab.tab_name === "40 Classes Pro" ? "Courses" : tab.tab_name}
                                     </button>
                                 ))}
                                 {/* FULL SCREEN TOGGLE */}
@@ -1213,7 +1216,7 @@ LOAD COURSE TOPICS FOR DEMO
                                                                             : video.video_url
                                                                     }
                                                                     title={video.name}
-                                                                    className="w-full h-full rounded-2xl pointer-events-none"
+                                                                    className="w-full h-full rounded-2xl"
                                                                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                                                     allowFullScreen
                                                                 />
@@ -1301,7 +1304,7 @@ LOAD COURSE TOPICS FOR DEMO
                                     Grammar Tables
                                 </div>
 
-                                <div className="flex-1 overflow-y-auto p-2">
+                                <div className="flex-1 min-h-0 overflow-hidden p-2">
 
                                     {grammarTopics.map(
                                         (topic: any) => {
@@ -1599,159 +1602,193 @@ LOAD COURSE TOPICS FOR DEMO
                         activeCourseName !== "MCQ" && (
                             <div className="flex-1 min-w-0 bg-white border rounded flex flex-col overflow-hidden">
 
-                                <div className="flex-1 overflow-y-auto p-2">
+                                {activeTab?.tab_name === "40 Classes Pro" && !selectedDemoCourseId ? (
+                                    <div className="flex-1 overflow-y-auto p-3">
+                                        <div className="grid grid-cols-4 gap-3">
+                                            {courses.map((course: any) => (
+                                                <button
+                                                    key={course.id}
+                                                    onClick={() => {
+                                                        setSelectedDemoCourseId(course.id);
+                                                        setSelectedDays([]);
+                                                        setSelectedTopics([]);
+                                                        setExpandedDays([]);
+                                                    }}
+                                                    className="p-3 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg text-sm font-semibold text-gray-800 text-center"
+                                                >
+                                                    {course.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex-1 overflow-y-auto p-2">
 
-                                    {(() => {
-                                        const courseDays = demoDays
-                                            .filter(
-                                                (day: any) =>
-                                                    day.course_id === activeCourseId
-                                            )
-                                            .sort(
-                                                (a: any, b: any) =>
-                                                    (a.day_number ?? 0) -
-                                                    (b.day_number ?? 0)
-                                            );
+                                        {activeTab?.tab_name === "40 Classes Pro" && (
+                                            <button
+                                                onClick={() => {
+                                                    setSelectedDemoCourseId("");
+                                                    setSelectedDays([]);
+                                                    setSelectedTopics([]);
+                                                    setExpandedDays([]);
+                                                }}
+                                                className="mb-3 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded"
+                                            >
+                                                ← Back to Courses
+                                            </button>
+                                        )}
 
-                                        if (courseDays.length === 0) {
+                                        {(() => {
+                                            const courseDays = demoDays
+                                                .filter(
+                                                    (day: any) =>
+                                                        day.course_id === activeCourseId
+                                                )
+                                                .sort(
+                                                    (a: any, b: any) =>
+                                                        (a.day_number ?? 0) -
+                                                        (b.day_number ?? 0)
+                                                );
+
+                                            if (courseDays.length === 0) {
+                                                return (
+                                                    <div className="text-gray-400 text-sm text-center mt-4">
+                                                        No days
+                                                    </div>
+                                                );
+                                            }
+
                                             return (
-                                                <div className="text-gray-400 text-sm text-center mt-4">
-                                                    No days
-                                                </div>
-                                            );
-                                        }
+                                                <div className="grid grid-cols-4 gap-x-4 h-full">
 
-                                        return (
-                                            <div className="grid grid-cols-4 gap-x-4">
+                                                    {Array.from({ length: 4 }, (_, columnIndex) => {
+                                                        const columnDays = courseDays.slice(
+                                                            columnIndex * 10,
+                                                            columnIndex * 10 + 10
+                                                        );
 
-                                                {Array.from({ length: 4 }, (_, columnIndex) => {
-                                                    const columnDays = courseDays.slice(
-                                                        columnIndex * 10,
-                                                        columnIndex * 10 + 10
-                                                    );
+                                                        return (
+                                                            <div
+                                                                key={columnIndex}
+                                                                className="flex flex-col gap-1 min-h-0 overflow-y-auto"
+                                                            >
 
-                                                    return (
-                                                        <div
-                                                            key={columnIndex}
-                                                            className="flex flex-col gap-1"
-                                                        >
+                                                                {columnDays.map((day: any) => {
 
-                                                            {columnDays.map((day: any) => {
+                                                                    const dayTopics = demoTopics
+                                                                        .filter(
+                                                                            (topic: any) =>
+                                                                                topic.day_id === day.id
+                                                                        )
+                                                                        .sort(
+                                                                            (a: any, b: any) =>
+                                                                                (a.order_no ?? 0) -
+                                                                                (b.order_no ?? 0)
+                                                                        );
 
-                                                                const dayTopics = demoTopics
-                                                                    .filter(
-                                                                        (topic: any) =>
-                                                                            topic.day_id === day.id
-                                                                    )
-                                                                    .sort(
-                                                                        (a: any, b: any) =>
-                                                                            (a.order_no ?? 0) -
-                                                                            (b.order_no ?? 0)
-                                                                    );
+                                                                    const expanded =
+                                                                        expandedDays.includes(day.id);
 
-                                                                const expanded =
-                                                                    expandedDays.includes(day.id);
-
-                                                                return (
-                                                                    <div
-                                                                        key={day.id}
-                                                                    >
-
-                                                                        {/* DAY */}
+                                                                    return (
                                                                         <div
-                                                                            onClick={() =>
-                                                                                setExpandedDays((prev) =>
-                                                                                    prev.includes(day.id)
-                                                                                        ? prev.filter(
-                                                                                            (id) =>
-                                                                                                id !== day.id
-                                                                                        )
-                                                                                        : [
-                                                                                            ...prev,
-                                                                                            day.id
-                                                                                        ]
-                                                                                )
-                                                                            }
-                                                                            className="flex justify-between items-center px-2 py-1.5 bg-gray-100 hover:bg-gray-200 cursor-pointer text-xs rounded"
+                                                                            key={day.id}
                                                                         >
 
-                                                                            <span className="truncate">
-                                                                                {day.day_number != null
-                                                                                    ? `${String(
-                                                                                        day.day_number
-                                                                                    ).padStart(2, "0")} - `
-                                                                                    : ""}
-                                                                                {day.title}
-                                                                            </span>
-
-                                                                            <span>
-                                                                                {expanded ? "−" : "+"}
-                                                                            </span>
-
-                                                                        </div>
-
-                                                                        {/* TOPICS — SINGLE COLUMN */}
-                                                                        {expanded && (
-                                                                            <div className="ml-3 flex flex-col gap-1">
-
-                                                                                {dayTopics.length === 0 ? (
-                                                                                    <div className="px-2 py-1 text-xs text-gray-400">
-                                                                                        No topics
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    dayTopics.map(
-                                                                                        (topic: any) => (
-                                                                                            <div
-                                                                                                key={topic.id}
-                                                                                                onClick={() =>
-                                                                                                    setSelectedTopics([
-                                                                                                        topic.id
-                                                                                                    ])
-                                                                                                }
-                                                                                                className={`px-2 py-1 text-xs cursor-pointer rounded flex items-center justify-between gap-1 ${selectedTopics.includes(
-                                                                                                    topic.id
-                                                                                                )
-                                                                                                    ? "bg-green-100 text-green-700 font-semibold"
-                                                                                                    : "hover:bg-green-50"
-                                                                                                    }`}
-                                                                                            >
-
-                                                                                                <span className="truncate">
-                                                                                                    {topic.topic_name ||
-                                                                                                        topic.name}
-                                                                                                </span>
-
-                                                                                                <span className="text-[10px] text-gray-500 shrink-0">
-                                                                                                    (
-                                                                                                    {
-                                                                                                        topic.sentence_count ??
-                                                                                                        0
-                                                                                                    }
-                                                                                                    )
-                                                                                                </span>
-
-                                                                                            </div>
-                                                                                        )
+                                                                            {/* DAY */}
+                                                                            <div
+                                                                                onClick={() =>
+                                                                                    setExpandedDays((prev) =>
+                                                                                        prev.includes(day.id)
+                                                                                            ? prev.filter(
+                                                                                                (id) =>
+                                                                                                    id !== day.id
+                                                                                            )
+                                                                                            : [
+                                                                                                ...prev,
+                                                                                                day.id
+                                                                                            ]
                                                                                     )
-                                                                                )}
+                                                                                }
+                                                                                className="flex justify-between items-center px-2 py-1.5 bg-gray-100 hover:bg-gray-200 cursor-pointer text-xs rounded"
+                                                                            >
+
+                                                                                <span className="truncate">
+                                                                                    {day.day_number != null
+                                                                                        ? `${String(
+                                                                                            day.day_number
+                                                                                        ).padStart(2, "0")} - `
+                                                                                        : ""}
+                                                                                    {day.title}
+                                                                                </span>
+
+                                                                                <span>
+                                                                                    {expanded ? "−" : "+"}
+                                                                                </span>
 
                                                                             </div>
-                                                                        )}
 
-                                                                    </div>
-                                                                );
-                                                            })}
+                                                                            {/* TOPICS — SINGLE COLUMN */}
+                                                                            {expanded && (
+                                                                                <div className="ml-3 flex flex-col gap-1">
 
-                                                        </div>
-                                                    );
-                                                })}
+                                                                                    {dayTopics.length === 0 ? (
+                                                                                        <div className="px-2 py-1 text-xs text-gray-400">
+                                                                                            No topics
+                                                                                        </div>
+                                                                                    ) : (
+                                                                                        dayTopics.map(
+                                                                                            (topic: any) => (
+                                                                                                <div
+                                                                                                    key={topic.id}
+                                                                                                    onClick={() =>
+                                                                                                        setSelectedTopics([
+                                                                                                            topic.id
+                                                                                                        ])
+                                                                                                    }
+                                                                                                    className={`px-2 py-1 text-xs cursor-pointer rounded flex items-center justify-between gap-1 ${selectedTopics.includes(
+                                                                                                        topic.id
+                                                                                                    )
+                                                                                                        ? "bg-green-100 text-green-700 font-semibold"
+                                                                                                        : "hover:bg-green-50"
+                                                                                                        }`}
+                                                                                                >
 
-                                            </div>
-                                        );
-                                    })()}
+                                                                                                    <span className="truncate">
+                                                                                                        {topic.topic_name ||
+                                                                                                            topic.name}
+                                                                                                    </span>
 
-                                </div>
+                                                                                                    <span className="text-[10px] text-gray-500 shrink-0">
+                                                                                                        (
+                                                                                                        {
+                                                                                                            topic.sentence_count ??
+                                                                                                            0
+                                                                                                        }
+                                                                                                        )
+                                                                                                    </span>
 
+                                                                                                </div>
+                                                                                            )
+                                                                                        )
+                                                                                    )}
+
+                                                                                </div>
+                                                                            )}
+
+                                                                        </div>
+                                                                    );
+                                                                })}
+
+                                                            </div>
+                                                        );
+                                                    })}
+
+                                                </div>
+                                            );
+                                        })()}
+
+                                    </div>
+                                )}
                             </div>
                         )}
                     {/* REACTION MEMES */}
