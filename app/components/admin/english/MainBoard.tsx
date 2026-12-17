@@ -416,13 +416,19 @@ export default function MainBoard({
                 </span>
               )}
 
-              {selectedTopics?.length > 0 && (
-                <span className="font-normal whitespace-nowrap overflow-hidden text-ellipsis min-w-0 flex-1">
-                  {selectedTopics.map((id: any) => {
-                    const t = topics?.find((x: any) => x.id === id);
-                    return t?.topic_name;
-                  }).filter(Boolean).join(", ")}
-                </span>
+                          {selectedTopics?.length > 0 && (
+                <>
+                  <span className="shrink-0 whitespace-nowrap rounded bg-green-600 px-2 py-1 text-white font-bold">
+                    ({sentences?.length || 0} Sen.)
+                  </span>
+
+                  <span className="font-normal whitespace-nowrap overflow-hidden text-ellipsis min-w-0 flex-1">
+                    {selectedTopics.map((id: any) => {
+                      const t = topics?.find((x: any) => x.id === id);
+                      return t?.topic_name;
+                    }).filter(Boolean).join(", ")}
+                  </span>
+                </>
               )}
             </div>
           )}

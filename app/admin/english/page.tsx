@@ -354,41 +354,41 @@ export default function EnglishPage() {
     });
 
     // सभी Vocabulary records pagination के जरिए प्राप्त करें
-let vocabularyRows: any[] = [];
-let from = 0;
-const pageSize = 1000;
+    let vocabularyRows: any[] = [];
+    let from = 0;
+    const pageSize = 1000;
 
-while (true) {
-  const { data: batch, error: vocabularyError } =
-    await supabase
-      .from("vocabulary")
-      .select("id, topic_id")
-      .in("topic_id", topicIds)
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
+    while (true) {
+      const { data: batch, error: vocabularyError } =
+        await supabase
+          .from("vocabulary")
+          .select("id, topic_id")
+          .in("topic_id", topicIds)
+          .order("id", { ascending: true })
+          .range(from, from + pageSize - 1);
 
-  if (vocabularyError) {
-    console.error("VOCABULARY COUNT ERROR:", vocabularyError);
-    setTopics(data);
-    return;
-  }
+      if (vocabularyError) {
+        console.error("VOCABULARY COUNT ERROR:", vocabularyError);
+        setTopics(data);
+        return;
+      }
 
-  vocabularyRows = [
-    ...vocabularyRows,
-    ...(batch || []),
-  ];
+      vocabularyRows = [
+        ...vocabularyRows,
+        ...(batch || []),
+      ];
 
-  if (!batch || batch.length < pageSize) {
-    break;
-  }
+      if (!batch || batch.length < pageSize) {
+        break;
+      }
 
-  from += pageSize;
-}
+      from += pageSize;
+    }
 
-console.log("VOCABULARY COUNT RESULT:", {
-  topicCount: topicIds.length,
-  totalVocabularyRows: vocabularyRows.length,
-});
+    console.log("VOCABULARY COUNT RESULT:", {
+      topicCount: topicIds.length,
+      totalVocabularyRows: vocabularyRows.length,
+    });
     const countMap: Record<string, number> = {};
 
     (vocabularyRows || []).forEach((row: any) => {
@@ -432,6 +432,14 @@ console.log("VOCABULARY COUNT RESULT:", {
       )
     );
   };
+  const attachDayId = (rows: any[]) => {
+    return (rows || []).map((row: any) => ({
+      ...row,
+      day_id: topics.find(
+        (topic: any) => topic.id === row.topic_id
+      )?.day_id || null,
+    }));
+  };
   const fetchSentences = async () => {
     if (isImageExplanation) {
       const { data: imageExplanationData, error: imageExplanationError } =
@@ -450,7 +458,7 @@ console.log("VOCABULARY COUNT RESULT:", {
         );
       }
 
-      setSentences(imageExplanationData || []);
+      setSentences(attachDayId(imageExplanationData || []));
       return;
     }
 
@@ -496,9 +504,9 @@ console.log("VOCABULARY COUNT RESULT:", {
         return indexA - indexB;
       });
 
-      setSentences(sorted);
+      setSentences(attachDayId(sorted));
       return;
-    }
+        }
     if (selectedCourseName === "MCQ") {
       if (selectedTopics.length === 0) {
         setSentences([]);
@@ -529,7 +537,7 @@ console.log("VOCABULARY COUNT RESULT:", {
         return;
       }
 
-      const sorted = (questions || []).sort((a: any, b: any) => {
+            const sorted = (questions || []).sort((a: any, b: any) => {
         const indexA = selectedTopics.indexOf(a.topic_id);
         const indexB = selectedTopics.indexOf(b.topic_id);
 
@@ -540,7 +548,7 @@ console.log("VOCABULARY COUNT RESULT:", {
         return indexA - indexB;
       });
 
-      setSentences(sorted);
+      setSentences(attachDayId(sorted));
       return;
     }
     const topicIds = selectedTopics;
@@ -550,13 +558,15 @@ console.log("VOCABULARY COUNT RESULT:", {
       return;
     }
 
-    const { data } = await supabase
+        const { data } = await supabase
       .from("vocabulary")
       .select("*")
       .in("topic_id", topicIds)
       .order("topic_id")
       .order("order_no");
+
     console.log("WHITEBOARD VOCABULARY COUNT:", data?.length, "TOPIC IDS:", topicIds);
+
     if (data) {
       const sorted = data.sort((a: any, b: any) => {
         const indexA = selectedTopics.indexOf(a.topic_id);
@@ -569,7 +579,7 @@ console.log("VOCABULARY COUNT RESULT:", {
         return indexA - indexB;
       });
 
-      setSentences(sorted);
+      setSentences(attachDayId(sorted));
     }
   };
 

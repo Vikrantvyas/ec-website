@@ -1145,49 +1145,49 @@ export default function LeftPanel({
 
   }, []);
   useEffect(() => {
-  const handleKey = (e: KeyboardEvent) => {
+    const handleKey = (e: KeyboardEvent) => {
 
-    // ESC → Cancel
-    if (e.key === "Escape") {
-      setShowPopup(false);
-    }
-
-    // Ctrl + S → Save
-    if (
-      (e.ctrlKey || e.metaKey) &&
-      e.key.toLowerCase() === "s"
-    ) {
-      e.preventDefault();
-
-      if (showPopup) {
-        handleSave();
+      // ESC → Cancel
+      if (e.key === "Escape") {
+        setShowPopup(false);
       }
-    }
 
-    // Ctrl + Shift + X → Clear all selections
-    if (
-      (e.ctrlKey || e.metaKey) &&
-      e.shiftKey &&
-      e.key.toLowerCase() === "x"
-    ) {
-      e.preventDefault();
-      e.stopPropagation();
+      // Ctrl + S → Save
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "s"
+      ) {
+        e.preventDefault();
 
-      setSelectedDays([]);
-      setSelectedTopics([]);
+        if (showPopup) {
+          handleSave();
+        }
+      }
 
-      lastSelectedDayRef.current = null;
-      shiftKeyRef.current = false;
-    }
-  };
+      // Ctrl + Shift + X → Clear all selections
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "x"
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
 
-  window.addEventListener("keydown", handleKey, true);
+        setSelectedDays([]);
+        setSelectedTopics([]);
 
-  return () => {
-    window.removeEventListener("keydown", handleKey, true);
-  };
+        lastSelectedDayRef.current = null;
+        shiftKeyRef.current = false;
+      }
+    };
 
-}, [showPopup, editText]);
+    window.addEventListener("keydown", handleKey, true);
+
+    return () => {
+      window.removeEventListener("keydown", handleKey, true);
+    };
+
+  }, [showPopup, editText]);
   const filteredImageTopics =
     imageTopics.filter((topic: any) => {
       if (imageMediaType === "images") {
@@ -1478,8 +1478,7 @@ export default function LeftPanel({
 
       </div>
 
-      <div className="p-3 shrink-0 bg-white">
-
+      <div className="px-3 py-2 shrink-0 bg-white flex items-center gap-2">
         <select
           value={selectedCourse}
           onChange={(e) => {
@@ -1490,7 +1489,7 @@ export default function LeftPanel({
             setSelectedDays([]);
             setSelectedTopics([]);
           }}
-          className="border px-2 py-1.5 rounded w-full text-[13px]"
+          className="border px-2 py-1.5 rounded flex-1 min-w-0 text-[13px]"
         >
           <option value="">Select Course</option>
 
@@ -1501,7 +1500,20 @@ export default function LeftPanel({
           ))}
 
         </select>
-
+<button
+  type="button"
+  onClick={() => {
+    setSelectedDays([]);
+    setSelectedTopics([]);
+    setExpandedDays([]);
+    lastSelectedDayRef.current = null;
+    shiftKeyRef.current = false;
+  }}
+  className="shrink-0 px-2 py-1.5 rounded bg-red-100 text-red-700 hover:bg-red-200 text-xs font-semibold"
+  title="Clear all selected days and collapse all days"
+>
+  Clear All
+</button>
       </div>
 
       {/* DAYS + TOPICS */}

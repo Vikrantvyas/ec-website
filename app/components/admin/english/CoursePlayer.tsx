@@ -9,7 +9,53 @@ import {
 } from "react";
 import { supabase } from "@/lib/supabaseClient";
 const shuffleArray = (arr: any[]) => {
-    return [...arr].sort(() => Math.random() - 0.5);
+    const result = [...arr];
+
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
+    }
+
+    return result;
+};
+
+const shuffleByDay = (arr: any[]) => {
+    const groups = new Map<string, any[]>();
+
+    arr.forEach((item: any) => {
+        const groupId = String(
+            item.day_id || item.topic_id || "unknown"
+        );
+
+        if (!groups.has(groupId)) {
+            groups.set(groupId, []);
+        }
+
+        groups.get(groupId)!.push(item);
+    });
+
+    const groupKeys = shuffleArray(Array.from(groups.keys()));
+
+    const shuffledGroups = groupKeys.map(key =>
+        shuffleArray(groups.get(key) || [])
+    );
+
+    const result: any[] = [];
+
+    const maxLength = Math.max(
+        0,
+        ...shuffledGroups.map(group => group.length)
+    );
+
+    for (let i = 0; i < maxLength; i++) {
+        shuffledGroups.forEach(group => {
+            if (group[i]) {
+                result.push(group[i]);
+            }
+        });
+    }
+
+    return result;
 };
 const getConversationFontSize = (text: string) => {
     const length = text?.length || 0;
@@ -175,8 +221,8 @@ const VocabularyPlayer = forwardRef<any, any>((props, ref) => {
                 );
 
                 const randomList = [
-                    ...shuffleArray(visibleItems),
-                    ...shuffleArray(hiddenItems),
+                    ...visibleItems,
+                    ...hiddenItems,
                 ];
 
                 setList(randomList);
@@ -767,17 +813,17 @@ const VocabularyPlayer = forwardRef<any, any>((props, ref) => {
     // RESET
     // =========================================================
     const restartForStudent = () => {
-        let newList = isImageExplanation
+    let newList = isImageExplanation
+        ? (random
+            ? shuffleArray(imageExplanationData)
+            : [...imageExplanationData])
+        : isConversation
             ? (random
-                ? shuffleArray(imageExplanationData)
-                : [...imageExplanationData])
-            : isConversation
-                ? (random
-                    ? shuffleArray(conversationData)
-                    : [...conversationData])
-                : (random
-                    ? shuffleArray(safeData)
-                    : [...safeData]);
+                ? shuffleArray(conversationData)
+                : [...conversationData])
+            : (random
+                ? shuffleArray(safeData)
+                : [...safeData]);
         // अगर नई random order गलती से पिछली order जैसी हो,
         // तो order को निश्चित रूप से बदल दें।
         if (random && newList.length > 1) {
@@ -948,11 +994,11 @@ const VocabularyPlayer = forwardRef<any, any>((props, ref) => {
                                             key={originalLetter}
                                             onClick={() => handleMcqOptionClick(originalLetter)}
                                             className={`border-2 rounded-xl p-3 text-base cursor-pointer transition-colors ${isCorrect
-                                                    ? "border-green-500 bg-green-100"
-                                                    : mcqAnswered &&
-                                                        originalLetter === mcqSelectedOption
-                                                        ? "border-red-500 bg-red-100"
-                                                        : "border-gray-300 bg-gray-50 hover:bg-gray-100"
+                                                ? "border-green-500 bg-green-100"
+                                                : mcqAnswered &&
+                                                    originalLetter === mcqSelectedOption
+                                                    ? "border-red-500 bg-red-100"
+                                                    : "border-gray-300 bg-gray-50 hover:bg-gray-100"
                                                 }`}
                                         >
                                             <span className="font-bold mr-3">
