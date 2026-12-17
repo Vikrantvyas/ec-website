@@ -39,27 +39,7 @@ export default function EnglishPage() {
   const [selectedReactionMeme, setSelectedReactionMeme] = useState<any>(null);
   const [layout, setLayout] = useState<"horizontal" | "vertical">("horizontal");
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [currentTime, setCurrentTime] = useState("");
 
-  useEffect(() => {
-    const updateTime = () => {
-      setCurrentTime(
-        new Date().toLocaleTimeString("en-IN", {
-          hour: "numeric",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: true,
-          timeZone: "Asia/Kolkata",
-        })
-      );
-    };
-
-    updateTime();
-
-    const timer = setInterval(updateTime, 1000);
-
-    return () => clearInterval(timer);
-  }, []);
   const vocabRef = useRef<any>(null);
   const demoCourseSelectionRef = useRef(false);
 
@@ -225,13 +205,40 @@ export default function EnglishPage() {
   };
 
   const fetchTopics = async () => {
+    if (!selectedCourse) {
+      setTopics([]);
+      return;
+    }
+
+    // पहले केवल selected course के Days प्राप्त करें
+    const { data: courseDays, error: daysError } = await supabase
+      .from("days")
+      .select("id")
+      .eq("course_id", selectedCourse);
+
+    if (daysError) {
+      console.error("TOPIC DAYS ERROR:", daysError);
+      setTopics([]);
+      return;
+    }
+
+    const dayIds = (courseDays || []).map((day: any) => day.id);
+
+    if (dayIds.length === 0) {
+      setTopics([]);
+      return;
+    }
+
+    // अब केवल उन्हीं Days के Topics प्राप्त करें
     const { data, error } = await supabase
       .from("topics")
       .select("*")
+      .in("day_id", dayIds)
       .order("order_no");
 
     if (error) {
       console.error("TOPICS ERROR:", error);
+      setTopics([]);
       return;
     }
 
@@ -338,57 +345,88 @@ export default function EnglishPage() {
 
       return;
     }
-    const { data: vocabularyCounts, error: vocabularyError } =
-      await supabase
-        .from("topics")
-        .select("id, vocabulary(count)")
-        .in(
-          "id",
-          data.map((topic: any) => topic.id)
-        );
+    const topicIds = data.map((topic: any) => topic.id);
 
-    if (vocabularyError) {
-      console.error(
-        "VOCABULARY COUNT ERROR:",
-        vocabularyError
-      );
-      setTopics(data);
-      return;
-    }
+    // DEBUG: Vocabulary Query Check
+    console.log("VOCABULARY QUERY CHECK:", {
+      topicCount: topicIds.length,
+      firstTopicIds: topicIds.slice(0, 5),
+    });
 
-    const countMap: Record<string, any> = {};
+    // सभी Vocabulary records pagination के जरिए प्राप्त करें
+let vocabularyRows: any[] = [];
+let from = 0;
+const pageSize = 1000;
 
-    (vocabularyCounts || []).forEach((topic: any) => {
-      countMap[topic.id] = topic.vocabulary;
+while (true) {
+  const { data: batch, error: vocabularyError } =
+    await supabase
+      .from("vocabulary")
+      .select("id, topic_id")
+      .in("topic_id", topicIds)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+
+  if (vocabularyError) {
+    console.error("VOCABULARY COUNT ERROR:", vocabularyError);
+    setTopics(data);
+    return;
+  }
+
+  vocabularyRows = [
+    ...vocabularyRows,
+    ...(batch || []),
+  ];
+
+  if (!batch || batch.length < pageSize) {
+    break;
+  }
+
+  from += pageSize;
+}
+
+console.log("VOCABULARY COUNT RESULT:", {
+  topicCount: topicIds.length,
+  totalVocabularyRows: vocabularyRows.length,
+});
+    const countMap: Record<string, number> = {};
+
+    (vocabularyRows || []).forEach((row: any) => {
+      countMap[row.topic_id] =
+        (countMap[row.topic_id] || 0) + 1;
     });
 
     setTopics(
       data.map((topic: any) => ({
         ...topic,
-        vocabulary: countMap[topic.id] || [],
+        vocabulary: countMap[topic.id]
+          ? [{ count: countMap[topic.id] }]
+          : [],
       }))
     );
+
+    // यह लाइन जोड़ें
   };
+
   const refreshTopicCount = async (topicId: string) => {
     const { data, error } = await supabase
-      .from("topics")
-      .select("id, vocabulary(count)")
-      .eq("id", topicId)
-      .single();
+      .from("vocabulary")
+      .select("id")
+      .eq("topic_id", topicId);
 
     if (error) {
       console.error("TOPIC COUNT REFRESH ERROR:", error);
       return;
     }
 
-    if (!data) return;
+    const count = data?.length || 0;
 
     setTopics(prev =>
       prev.map(topic =>
         topic.id === topicId
           ? {
             ...topic,
-            vocabulary: data.vocabulary,
+            vocabulary: count ? [{ count }] : [],
           }
           : topic
       )
@@ -518,7 +556,7 @@ export default function EnglishPage() {
       .in("topic_id", topicIds)
       .order("topic_id")
       .order("order_no");
-
+    console.log("WHITEBOARD VOCABULARY COUNT:", data?.length, "TOPIC IDS:", topicIds);
     if (data) {
       const sorted = data.sort((a: any, b: any) => {
         const indexA = selectedTopics.indexOf(a.topic_id);
@@ -752,7 +790,7 @@ export default function EnglishPage() {
               currentIndex={currentIndex}
               setCurrentIndex={setCurrentIndex}
               layout={layout}
-              currentTime={currentTime}
+
 
               // 🔥 NEW
               selectedDays={selectedDays}

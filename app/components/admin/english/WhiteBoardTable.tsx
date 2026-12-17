@@ -82,76 +82,75 @@ export default function WhiteBoardTable({
     >
       <div className="relative bg-white">
 
-        
+
 
         {/* ROW / COLUMN CONTROLS */}
-<div className="flex items-center gap-1 mb-1 flex-wrap">
-  <button
-    type="button"
-    onMouseDown={(e) => e.stopPropagation()}
-    onClick={() =>
-      setCells((prev) => [
-        ...prev,
-        Array.from({ length: prev[0]?.length || cols }, () => ""),
-      ])
-    }
-    className="px-2 py-1 text-xs bg-blue-100 rounded"
-  >
-    + Row
-  </button>
+        <div className="flex items-center gap-1 mb-1 flex-wrap">
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() =>
+              setCells((prev) => [
+                ...prev,
+                Array.from({ length: prev[0]?.length || cols }, () => ""),
+              ])
+            }
+            className="px-2 py-1 text-xs bg-blue-100 rounded"
+          >
+            + Row
+          </button>
 
-  <button
-    type="button"
-    onMouseDown={(e) => e.stopPropagation()}
-    onClick={() =>
-      setCells((prev) => prev.length > 1 ? prev.slice(0, -1) : prev)
-    }
-    className="px-2 py-1 text-xs bg-gray-100 rounded"
-  >
-    − Row
-  </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() =>
+              setCells((prev) => prev.length > 1 ? prev.slice(0, -1) : prev)
+            }
+            className="px-2 py-1 text-xs bg-gray-100 rounded"
+          >
+            − Row
+          </button>
 
-  <button
-    type="button"
-    onMouseDown={(e) => e.stopPropagation()}
-    onClick={() =>
-      setCells((prev) => prev.map((row) => [...row, ""]))
-    }
-    className="px-2 py-1 text-xs bg-blue-100 rounded"
-  >
-    + Column
-  </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() =>
+              setCells((prev) => prev.map((row) => [...row, ""]))
+            }
+            className="px-2 py-1 text-xs bg-blue-100 rounded"
+          >
+            + Column
+          </button>
 
-  <button
-    type="button"
-    onMouseDown={(e) => e.stopPropagation()}
-    onClick={() =>
-      setCells((prev) =>
-        prev.map((row) => row.length > 1 ? row.slice(0, -1) : row)
-      )
-    }
-    className="px-2 py-1 text-xs bg-gray-100 rounded"
-  >
-    − Column
-  </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() =>
+              setCells((prev) =>
+                prev.map((row) => row.length > 1 ? row.slice(0, -1) : row)
+              )
+            }
+            className="px-2 py-1 text-xs bg-gray-100 rounded"
+          >
+            − Column
+          </button>
 
-  <button
-    type="button"
-    onMouseDown={(e) => e.stopPropagation()}
-    onClick={() => onDelete(id)}
-    className="w-7 h-7 flex items-center justify-center bg-red-500 hover:bg-red-700 text-white rounded font-bold ml-1"
-    title="Delete Table"
-  >
-    ×
-  </button>
-</div>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => onDelete(id)}
+            className="w-7 h-7 flex items-center justify-center bg-red-500 hover:bg-red-700 text-white rounded font-bold ml-1"
+            title="Delete Table"
+          >
+            ×
+          </button>
+        </div>
 
         {/* TABLE */}
         <table
           onMouseDown={(e) => onMouseDown(id, e)}
-          className={`border-collapse bg-white ${
-            selected ? "ring-2 ring-blue-500" : ""
-          }`}
+          className={`border-collapse bg-white ${selected ? "ring-2 ring-blue-500" : ""
+            }`}
           style={{
             tableLayout: "auto",
             width: "max-content",

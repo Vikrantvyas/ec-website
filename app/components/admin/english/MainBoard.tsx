@@ -36,7 +36,7 @@ export default function MainBoard({
   topics,
   layout,
   days,
-  currentTime,
+
   selectedGrammarTableId,
   setSelectedGrammarTableId,
   selectedImageId,
@@ -386,10 +386,24 @@ export default function MainBoard({
         >
 
           {!isConversation && !isImageExplanation && (
-            <div className="bg-blue-200 font-bold px-3 py-2 text-xs border-b flex items-center">
-
+            <div
+              className="bg-blue-200 border-b flex items-center gap-2 px-3 text-xs font-bold h-[30px] min-h-[30px] max-h-[30px] shrink-0 overflow-hidden"
+              title={`Day ${[...new Set([
+                ...(selectedDays || []).map((id: any) =>
+                  days?.find((d: any) => d.id === id)?.day_number
+                ),
+                ...(selectedTopics || []).map((id: any) => {
+                  const topic = topics?.find((t: any) => t.id === id);
+                  return days?.find((d: any) => d.id === topic?.day_id)?.day_number;
+                })
+              ].filter((number: any) => number !== undefined && number !== null))].sort((a: any, b: any) => a - b).join(", ")}${selectedTopics?.length > 0
+                ? " | " + selectedTopics.map((id: any) =>
+                  topics?.find((t: any) => t.id === id)?.topic_name
+                ).filter(Boolean).join(", ")
+                : ""}`}
+            >
               {!studentMode && (
-                <span className="bg-yellow-300 px-2 rounded">
+                <span className="bg-yellow-300 px-2 py-1 rounded shrink-0 whitespace-nowrap">
                   Day {[...new Set([
                     ...(selectedDays || []).map((id: any) =>
                       days?.find((d: any) => d.id === id)?.day_number
@@ -398,23 +412,18 @@ export default function MainBoard({
                       const topic = topics?.find((t: any) => t.id === id);
                       return days?.find((d: any) => d.id === topic?.day_id)?.day_number;
                     })
-                  ].filter((number: any) => number !== undefined && number !== null))].join(", ")}
+                  ].filter((number: any) => number !== undefined && number !== null))].sort((a: any, b: any) => a - b).join(", ")}
                 </span>
               )}
 
-              <span className="bg-green-300 px-2 rounded font-normal">
-                {selectedTopics?.length > 0
-                  ? selectedTopics.map((id: any) => {
+              {selectedTopics?.length > 0 && (
+                <span className="font-normal whitespace-nowrap overflow-hidden text-ellipsis min-w-0 flex-1">
+                  {selectedTopics.map((id: any) => {
                     const t = topics?.find((x: any) => x.id === id);
                     return t?.topic_name;
-                  }).join(", ")
-                  : "All Topics"}
-              </span>
-
-              <div className="ml-auto text-blue-800 font-bold whitespace-nowrap">
-                {currentTime}
-              </div>
-
+                  }).filter(Boolean).join(", ")}
+                </span>
+              )}
             </div>
           )}
 

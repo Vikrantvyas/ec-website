@@ -319,14 +319,14 @@ export default function WhiteBoard() {
         onClick={addText}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
-       style={{
-  backgroundColor: "#ffffff",
-  backgroundImage:
-    "repeating-linear-gradient(to bottom, #e5e7eb 0px, #e5e7eb 1px, transparent 1px, transparent 32px)",
-  backgroundSize: `100% ${LINE_HEIGHT}px`,
-  backgroundRepeat: "repeat",
-  backgroundPosition: "top left",
-}}
+        style={{
+          backgroundColor: "#ffffff",
+          backgroundImage:
+            "repeating-linear-gradient(to bottom, #e5e7eb 0px, #e5e7eb 1px, transparent 1px, transparent 32px)",
+          backgroundSize: `100% ${LINE_HEIGHT}px`,
+          backgroundRepeat: "repeat",
+          backgroundPosition: "top left",
+        }}
       >
 
         {items.map(item => (
