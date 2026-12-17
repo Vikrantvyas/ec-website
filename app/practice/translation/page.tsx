@@ -59,332 +59,334 @@ function TranslationPracticeContent() {
     const [expandedDays, setExpandedDays] = useState<string[]>([]);
     const [sentences, setSentences] = useState<any[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
-    useEffect(() => {
-        const fetchCourses = async () => {
-            const { data, error } = await supabase
-                .from("english_courses")
-                .select("*")
-                .order("name");
+    
+useEffect(() => {
+    const fetchCourses = async () => {
+        const { data, error } = await supabase
+            .from("english_courses")
+            .select("*")
+            .eq("show_in_student_dropdown", true)
+            .order("name");
 
-            if (error) {
-                console.error("COURSES ERROR:", error.message);
-                return;
+        if (error) {
+            console.error("COURSES ERROR:", error.message);
+            return;
+        }
+
+        setCourses(data || []);
+
+        if (returnCourse) {
+            const matchedCourse = (data || []).find(
+                (course: any) => course.name === returnCourse
+            );
+
+            if (matchedCourse) {
+                setSelectedCourse(matchedCourse.id);
             }
+        }
+    };
 
-            setCourses(data || []);
-            if (returnCourse) {
-                const matchedCourse = (data || []).find(
-                    (course: any) => course.name === returnCourse
-                );
+    fetchCourses();
+}, []);
 
-                if (matchedCourse) {
-                    setSelectedCourse(matchedCourse.id);
-                }
-            }
-        };
 
-        fetchCourses();
-    }, []);
+    
+useEffect(() => {
+    if (!selectedCourse) {
+        setDays([]);
+        setTopics([]);
+        setSelectedTopics([]);
+        setExpandedDays([]);
+        return;
+    }
 
-    useEffect(() => {
-        if (!selectedCourse) {
-            setDays([]);
+    const fetchDaysAndTopics = async () => {
+        const { data: daysData, error: daysError } = await supabase
+            .from("days")
+            .select("*")
+            .eq("course_id", selectedCourse)
+            .order("day_number");
+
+        if (daysError) {
+            console.error("DAYS ERROR:", daysError.message);
+            return;
+        }
+
+        const loadedDays = daysData || [];
+        setDays(loadedDays);
+
+        const dayIds = loadedDays.map((day: any) => day.id);
+
+        if (dayIds.length === 0) {
             setTopics([]);
             setSelectedTopics([]);
             setExpandedDays([]);
             return;
         }
 
-        const fetchDaysAndTopics = async () => {
-            const { data: daysData, error: daysError } = await supabase
-                .from("days")
-                .select("*")
-                .eq("course_id", selectedCourse)
-                .order("day_number");
+        const { data: topicsData, error: topicsError } = await supabase
+            .from("topics")
+            .select("id, topic_name, day_id, order_no")
+            .in("day_id", dayIds)
+            .order("order_no");
 
-            if (daysError) {
-                console.error("DAYS ERROR:", daysError.message);
-                return;
-            }
+        if (topicsError) {
+            console.error("TOPICS ERROR:", topicsError.message);
+            return;
+        }
 
-            const loadedDays = daysData || [];
-            setDays(loadedDays);
+        setTopics(topicsData || []);
 
-            const dayIds = loadedDays.map((day: any) => day.id);
+        const restoredTopics = (topicsData || [])
+            .filter((topic: any) => returnTopics.includes(topic.id))
+            .map((topic: any) => topic.id);
 
-            if (dayIds.length === 0) {
-                setTopics([]);
-                setSelectedTopics([]);
-                setExpandedDays([]);
-                return;
-            }
+        setSelectedTopics(restoredTopics);
 
-            const { data: topicsData, error: topicsError } = await supabase
-                .from("topics")
-                .select("id, topic_name, day_id, order_no")
-                .in("day_id", dayIds)
-                .order("order_no");
+        const restoredDayIds = (topicsData || [])
+            .filter((topic: any) => returnTopics.includes(topic.id))
+            .map((topic: any) => topic.day_id);
 
-            if (topicsError) {
-                console.error("TOPICS ERROR:", topicsError.message);
-                return;
-            }
+        setExpandedDays([...new Set(restoredDayIds)]);
+    };
 
-            setTopics(topicsData || []);
+    fetchDaysAndTopics();
+}, [selectedCourse]);
 
-            const restoredTopics = (topicsData || [])
-                .filter((topic: any) =>
-                    returnTopics.includes(topic.id)
-                )
-                .map((topic: any) => topic.id);
 
-            setSelectedTopics(restoredTopics);
+return (
+    <div className="min-h-screen bg-gray-100 p-4">
+        <div className="max-w-6xl mx-auto">
 
-            const restoredDayIds = (topicsData || [])
-                .filter((topic: any) =>
-                    returnTopics.includes(topic.id)
-                )
-                .map((topic: any) => topic.day_id);
+            {/* STICKY HEADER + COURSE + START */}
+            <div className="sticky top-0 z-20 bg-white rounded-lg shadow p-4 mb-4">
 
-            setExpandedDays([...new Set(restoredDayIds)]);
-        };
+                <h1 className="text-xl font-bold text-center mb-4">
+                    Translation Practice
+                </h1>
 
-        fetchDaysAndTopics();
-    }, [selectedCourse]);
+                <div className="flex items-end gap-4">
 
-    return (
-        <div className="min-h-screen bg-gray-100 p-4">
-            <div className="max-w-6xl mx-auto">
+                    <div className="w-80">
+                        <label className="block text-sm font-semibold mb-1">
+                            Course
+                        </label>
 
-                {/* STICKY HEADER + COURSE + START */}
-                <div className="sticky top-0 z-20 bg-white rounded-lg shadow p-4 mb-4">
+                        <select
+                            value={selectedCourse}
+                            onChange={(e) =>
+                                setSelectedCourse(e.target.value)
+                            }
+                            className="w-full border border-gray-300 rounded px-3 py-2 bg-white"
+                        >
+                            <option value="">
+                                Select Course
+                            </option>
 
-                    <h1 className="text-xl font-bold text-center mb-4">
-                        Translation Practice
-                    </h1>
-
-                    <div className="flex items-end gap-4">
-
-                        <div className="w-80">
-                            <label className="block text-sm font-semibold mb-1">
-                                Course
-                            </label>
-
-                            <select
-                                value={selectedCourse}
-                                onChange={(e) =>
-                                    setSelectedCourse(e.target.value)
-                                }
-                                className="w-full border border-gray-300 rounded px-3 py-2 bg-white"
-                            >
-                                <option value="">
-                                    Select Course
+                            {courses.map((course) => (
+                                <option
+                                    key={course.id}
+                                    value={course.id}
+                                >
+                                    {course.name}
                                 </option>
-
-                                {courses.map((course) => (
-                                    <option
-                                        key={course.id}
-                                        value={course.id}
-                                    >
-                                        {course.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {selectedTopics.length > 0 && (
-                            <button
-                                onClick={() => {
-                                    const topicIds = selectedTopics.join(",");
-                                    const courseName =
-                                        courses.find((course) => course.id === selectedCourse)?.name || "";
-
-                                    router.push(
-                                        `/practice/translation/translationpractice?course=${encodeURIComponent(
-                                            courseName
-                                        )}&topics=${encodeURIComponent(topicIds)}`
-                                    );
-                                }}
-                                className="px-6 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
-                            >
-                                Start Practice
-                            </button>
-                        )}
-
+                            ))}
+                        </select>
                     </div>
-                </div>
 
-                {/* DAYS + TOPICS */}
-                {selectedCourse && (
-                    <div className="border-t pt-4">
+                    {selectedTopics.length > 0 && (
+                        <button
+                            onClick={() => {
+                                const topicIds = selectedTopics.join(",");
+                                const courseName =
+                                    courses.find((course) => course.id === selectedCourse)?.name || "";
 
-                        <div className="font-semibold text-sm mb-2">
-                            Select Topics
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-
-                            {days.map((day) => {
-
-                                const dayTopics = topics.filter(
-                                    (topic) => topic.day_id === day.id
+                                router.push(
+                                    `/practice/translation/translationpractice?course=${encodeURIComponent(
+                                        courseName
+                                    )}&topics=${encodeURIComponent(topicIds)}`
                                 );
+                            }}
+                            className="px-6 py-2 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700"
+                        >
+                            Start Practice
+                        </button>
+                    )}
 
-                                const isExpanded =
-                                    expandedDays.includes(day.id);
+                </div>
+            </div>
 
-                                return (
-                                    <div key={day.id}>
+            {/* DAYS + TOPICS */}
+            {selectedCourse && (
+                <div className="border-t pt-4">
 
-                                        {/* DAY */}
-                                        <div
-                                            className="flex items-center justify-between px-2 py-2 rounded cursor-pointer hover:bg-gray-100"
-                                            onClick={() =>
-                                                setExpandedDays((prev) =>
-                                                    prev.includes(day.id)
-                                                        ? prev.filter(
-                                                            (id) =>
-                                                                id !== day.id
-                                                        )
-                                                        : [
-                                                            ...prev,
-                                                            day.id,
-                                                        ]
-                                                )
-                                            }
-                                        >
+                    <div className="font-semibold text-sm mb-2">
+                        Select Topics
+                    </div>
 
-                                            <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-col gap-1">
 
-                                                <input
-                                                    type="checkbox"
-                                                    className="w-3.5 h-3.5 shrink-0"
-                                                    checked={
-                                                        dayTopics.length > 0 &&
-                                                        dayTopics.every(
+                        {days.map((day) => {
+
+                            const dayTopics = topics.filter(
+                                (topic) => topic.day_id === day.id
+                            );
+
+                            const isExpanded =
+                                expandedDays.includes(day.id);
+
+                            return (
+                                <div key={day.id}>
+
+                                    {/* DAY */}
+                                    <div
+                                        className="flex items-center justify-between px-2 py-2 rounded cursor-pointer hover:bg-gray-100"
+                                        onClick={() =>
+                                            setExpandedDays((prev) =>
+                                                prev.includes(day.id)
+                                                    ? prev.filter(
+                                                        (id) =>
+                                                            id !== day.id
+                                                    )
+                                                    : [
+                                                        ...prev,
+                                                        day.id,
+                                                    ]
+                                            )
+                                        }
+                                    >
+
+                                        <div className="flex items-center gap-2 min-w-0">
+
+                                            <input
+                                                type="checkbox"
+                                                className="w-3.5 h-3.5 shrink-0"
+                                                checked={
+                                                    dayTopics.length > 0 &&
+                                                    dayTopics.every(
+                                                        (topic) =>
+                                                            selectedTopics.includes(
+                                                                topic.id
+                                                            )
+                                                    )
+                                                }
+                                                onClick={(e) =>
+                                                    e.stopPropagation()
+                                                }
+                                                onChange={() => {
+
+                                                    const dayTopicIds =
+                                                        dayTopics.map(
                                                             (topic) =>
+                                                                topic.id
+                                                        );
+
+                                                    const allSelected =
+                                                        dayTopicIds.length > 0 &&
+                                                        dayTopicIds.every(
+                                                            (id) =>
                                                                 selectedTopics.includes(
-                                                                    topic.id
+                                                                    id
                                                                 )
-                                                        )
-                                                    }
-                                                    onClick={(e) =>
-                                                        e.stopPropagation()
-                                                    }
-                                                    onChange={() => {
+                                                        );
 
-                                                        const dayTopicIds =
-                                                            dayTopics.map(
-                                                                (topic) =>
-                                                                    topic.id
-                                                            );
-
-                                                        const allSelected =
-                                                            dayTopicIds.length > 0 &&
-                                                            dayTopicIds.every(
-                                                                (id) =>
-                                                                    selectedTopics.includes(
-                                                                        id
-                                                                    )
-                                                            );
-
-                                                        setSelectedTopics(
-                                                            (prev) =>
-                                                                allSelected
-                                                                    ? prev.filter(
+                                                    setSelectedTopics(
+                                                        (prev) =>
+                                                            allSelected
+                                                                ? prev.filter(
+                                                                    (id) =>
+                                                                        !dayTopicIds.includes(
+                                                                            id
+                                                                        )
+                                                                )
+                                                                : [
+                                                                    ...prev,
+                                                                    ...dayTopicIds.filter(
                                                                         (id) =>
-                                                                            !dayTopicIds.includes(
+                                                                            !prev.includes(
                                                                                 id
                                                                             )
-                                                                    )
-                                                                    : [
-                                                                        ...prev,
-                                                                        ...dayTopicIds.filter(
-                                                                            (id) =>
-                                                                                !prev.includes(
-                                                                                    id
-                                                                                )
-                                                                        ),
-                                                                    ]
-                                                        );
-                                                    }}
-                                                />
+                                                                    ),
+                                                                ]
+                                                    );
+                                                }}
+                                            />
 
-                                                <span className="font-medium text-sm">
-                                                    {String(
-                                                        day.day_number
-                                                    ).padStart(2, "0")}
+                                            <span className="font-medium text-sm">
+                                                {String(
+                                                    day.day_number
+                                                ).padStart(2, "0")}
 
-                                                    {day.title
-                                                        ? ` · ${day.title}`
-                                                        : ""}
-                                                </span>
-
-                                            </div>
-
-                                            <span className="font-bold">
-                                                {isExpanded ? "−" : "+"}
+                                                {day.title
+                                                    ? ` · ${day.title}`
+                                                    : ""}
                                             </span>
 
                                         </div>
 
-                                        {/* TOPICS */}
-                                        {isExpanded && (
-                                            <div className="ml-5 flex flex-col gap-1 pb-2">
-
-                                                {dayTopics.map((topic) => (
-
-                                                    <label
-                                                        key={topic.id}
-                                                        className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-100 cursor-pointer text-sm"
-                                                    >
-
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={selectedTopics.includes(
-                                                                topic.id
-                                                            )}
-                                                            onChange={() =>
-                                                                setSelectedTopics(
-                                                                    (prev) =>
-                                                                        prev.includes(
-                                                                            topic.id
-                                                                        )
-                                                                            ? prev.filter(
-                                                                                (id) =>
-                                                                                    id !==
-                                                                                    topic.id
-                                                                            )
-                                                                            : [
-                                                                                ...prev,
-                                                                                topic.id,
-                                                                            ]
-                                                                )
-                                                            }
-                                                        />
-
-                                                        <span>
-                                                            {topic.topic_name}
-                                                        </span>
-
-                                                    </label>
-
-                                                ))}
-
-                                            </div>
-                                        )}
+                                        <span className="font-bold">
+                                            {isExpanded ? "−" : "+"}
+                                        </span>
 
                                     </div>
-                                );
-                            })}
 
-                        </div>
+                                    {/* TOPICS */}
+                                    {isExpanded && (
+                                        <div className="ml-5 flex flex-col gap-1 pb-2">
+
+                                            {dayTopics.map((topic) => (
+
+                                                <label
+                                                    key={topic.id}
+                                                    className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-100 cursor-pointer text-sm"
+                                                >
+
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedTopics.includes(
+                                                            topic.id
+                                                        )}
+                                                        onChange={() =>
+                                                            setSelectedTopics(
+                                                                (prev) =>
+                                                                    prev.includes(
+                                                                        topic.id
+                                                                    )
+                                                                        ? prev.filter(
+                                                                            (id) =>
+                                                                                id !==
+                                                                                topic.id
+                                                                        )
+                                                                        : [
+                                                                            ...prev,
+                                                                            topic.id,
+                                                                        ]
+                                                            )
+                                                        }
+                                                    />
+
+                                                    <span>
+                                                        {topic.topic_name}
+                                                    </span>
+
+                                                </label>
+
+                                            ))}
+
+                                        </div>
+                                    )}
+
+                                </div>
+                            );
+                        })}
+
                     </div>
-                )}
+                </div>
+            )}
 
-            </div>
         </div>
-    );
+    </div>
+);
 
 }
 export default function TranslationPracticePage() {

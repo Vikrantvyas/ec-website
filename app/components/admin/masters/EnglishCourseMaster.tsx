@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -42,15 +43,22 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
   const [editId, setEditId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
 
+  const [updatingVisibility, setUpdatingVisibility] = useState<string | null>(null);
+
   useEffect(() => {
     fetchCourses();
   }, []);
 
   const fetchCourses = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("english_courses")
       .select("*")
       .order("name");
+
+    if (error) {
+      console.error("COURSES FETCH ERROR:", error.message);
+      return;
+    }
 
     if (data) setCourses(data);
   };
@@ -59,7 +67,14 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
   const addCourse = async () => {
     if (!name.trim()) return;
 
-    await supabase.from("english_courses").insert([{ name }]);
+    const { error } = await supabase
+      .from("english_courses")
+      .insert([{ name: name.trim() }]);
+
+    if (error) {
+      alert("Course add failed: " + error.message);
+      return;
+    }
 
     setName("");
     fetchCourses();
@@ -67,7 +82,18 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
 
   // DELETE
   const deleteCourse = async (id: string) => {
-    await supabase.from("english_courses").delete().eq("id", id);
+    if (!confirm("Delete course?")) return;
+
+    const { error } = await supabase
+      .from("english_courses")
+      .delete()
+      .eq("id", id);
+
+    if (error) {
+      alert("Course delete failed: " + error.message);
+      return;
+    }
+
     fetchCourses();
   };
 
@@ -80,12 +106,49 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
   const saveEdit = async () => {
     if (!editId) return;
 
-    await supabase.from("english_courses")
-      .update({ name: editText })
+    const { error } = await supabase
+      .from("english_courses")
+      .update({ name: editText.trim() })
       .eq("id", editId);
+
+    if (error) {
+      alert("Course update failed: " + error.message);
+      return;
+    }
 
     setEditId(null);
     fetchCourses();
+  };
+
+  // STUDENT DROPDOWN VISIBILITY
+  const toggleStudentVisibility = async (course: any) => {
+    if (updatingVisibility) return;
+
+    const newValue = !course.show_in_student_dropdown;
+
+    setUpdatingVisibility(course.id);
+
+    const { error } = await supabase
+      .from("english_courses")
+      .update({
+        show_in_student_dropdown: newValue
+      })
+      .eq("id", course.id);
+
+    setUpdatingVisibility(null);
+
+    if (error) {
+      alert("Visibility update failed: " + error.message);
+      return;
+    }
+
+    setCourses((prev) =>
+      prev.map((item) =>
+        item.id === course.id
+          ? { ...item, show_in_student_dropdown: newValue }
+          : item
+      )
+    );
   };
 
   // DRAG
@@ -99,19 +162,19 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
     setCourses(arrayMove(courses, oldIndex, newIndex));
   };
 
-  // OPTIONAL ORDER SAVE (अगर future में column add करो)
+  // OPTIONAL ORDER SAVE
   const saveOrder = async () => {
     for (let i = 0; i < courses.length; i++) {
       await supabase.from("english_courses")
-        .update({ name: courses[i].name }) // placeholder
+        .update({ name: courses[i].name })
         .eq("id", courses[i].id);
     }
+
     fetchCourses();
   };
 
   return (
     <div className="h-full flex flex-col">
-
 
       {/* TOP BAR */}
       <div className="sticky top-0 bg-white z-20 p-3 border-b flex gap-2 items-center">
@@ -123,11 +186,17 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
           className="border px-2 py-1 rounded w-72"
         />
 
-        <button onClick={addCourse} className="bg-blue-600 text-white px-3 py-1 rounded">
+        <button
+          onClick={addCourse}
+          className="bg-blue-600 text-white px-3 py-1 rounded"
+        >
           Add
         </button>
 
-        <button onClick={saveOrder} className="bg-purple-600 text-white px-3 py-1 rounded">
+        <button
+          onClick={saveOrder}
+          className="bg-purple-600 text-white px-3 py-1 rounded"
+        >
           Save Order
         </button>
 
@@ -136,8 +205,14 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
       {/* LIST */}
       <div className="p-3 overflow-y-auto flex-1">
 
-        <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <SortableContext items={courses.map(c => c.id)} strategy={verticalListSortingStrategy}>
+        <DndContext
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={courses.map(c => c.id)}
+            strategy={verticalListSortingStrategy}
+          >
 
             <div className="space-y-2">
 
@@ -149,7 +224,13 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
 
                     <div className="flex items-center gap-2 border p-2 rounded bg-white">
 
-                      <div {...attributes} {...listeners} className="cursor-move">☰</div>
+                      <div
+                        {...attributes}
+                        {...listeners}
+                        className="cursor-move"
+                      >
+                        ☰
+                      </div>
 
                       {editId === c.id ? (
                         <>
@@ -158,15 +239,49 @@ export default function EnglishCourseMaster({ onManageDays }: any) {
                             onChange={(e) => setEditText(e.target.value)}
                             className="border px-2 py-1 rounded flex-1"
                           />
-                          <button onClick={saveEdit}>Save</button>
+
+                          <button onClick={saveEdit}>
+                            Save
+                          </button>
                         </>
                       ) : (
                         <>
-                          <div className="flex-1">{c.name}</div>
+                          <div className="flex-1">
+                            {c.name}
+                          </div>
 
-                          <button onClick={() => onManageDays(c.id)}>Manage Days →</button>
-                          <button onClick={() => startEdit(c)}>Edit</button>
-                          <button onClick={() => deleteCourse(c.id)}>Delete</button>
+                          {/* STUDENT DROPDOWN CHECKBOX */}
+                          <label className="flex items-center gap-2 text-sm whitespace-nowrap cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={c.show_in_student_dropdown === true}
+                              disabled={updatingVisibility === c.id}
+                              onChange={() => toggleStudentVisibility(c)}
+                              className="w-4 h-4"
+                            />
+
+                            <span className={
+                              c.show_in_student_dropdown
+                                ? "text-green-700"
+                                : "text-gray-500"
+                            }>
+                              {updatingVisibility === c.id
+                                ? "Saving..."
+                                : "Show to Students"}
+                            </span>
+                          </label>
+
+                          <button onClick={() => onManageDays(c.id)}>
+                            Manage Days →
+                          </button>
+
+                          <button onClick={() => startEdit(c)}>
+                            Edit
+                          </button>
+
+                          <button onClick={() => deleteCourse(c.id)}>
+                            Delete
+                          </button>
                         </>
                       )}
 
