@@ -43,6 +43,40 @@ export default function EnglishPage() {
   const vocabRef = useRef<any>(null);
   const demoCourseSelectionRef = useRef(false);
 
+  const [randomAnimation, setRandomAnimation] = useState(false);
+  const randomAnimationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleRandomClick = () => {
+    // Random पहले से ON है तो सीधे Normal करें
+    if (randomMode) {
+      setRandomMode(false);
+      return;
+    }
+
+    // पुराना timer हो तो clear करें
+    if (randomAnimationTimer.current) {
+      clearTimeout(randomAnimationTimer.current);
+    }
+
+    // Animation शुरू करें
+    setRandomAnimation(true);
+
+    // Animation खत्म होने पर Random ON करें
+    randomAnimationTimer.current = setTimeout(() => {
+      setRandomAnimation(false);
+      setRandomMode(true);
+      randomAnimationTimer.current = null;
+    }, 2900);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (randomAnimationTimer.current) {
+        clearTimeout(randomAnimationTimer.current);
+      }
+    };
+  }, []);
+
   const handleDemoCourseSelect = (courseId: string) => {
     demoCourseSelectionRef.current = true;
     setSelectedCourse(courseId);
@@ -506,7 +540,7 @@ export default function EnglishPage() {
 
       setSentences(attachDayId(sorted));
       return;
-        }
+    }
     if (selectedCourseName === "MCQ") {
       if (selectedTopics.length === 0) {
         setSentences([]);
@@ -537,7 +571,7 @@ export default function EnglishPage() {
         return;
       }
 
-            const sorted = (questions || []).sort((a: any, b: any) => {
+      const sorted = (questions || []).sort((a: any, b: any) => {
         const indexA = selectedTopics.indexOf(a.topic_id);
         const indexB = selectedTopics.indexOf(b.topic_id);
 
@@ -558,7 +592,7 @@ export default function EnglishPage() {
       return;
     }
 
-        const { data } = await supabase
+    const { data } = await supabase
       .from("vocabulary")
       .select("*")
       .in("topic_id", topicIds)
@@ -779,8 +813,10 @@ export default function EnglishPage() {
           >
 
             <MainBoard
+
               isGrammar={isGrammar}
               showGrammar={showGrammar}
+              randomAnimation={randomAnimation}
               prevTopic={prevTopic}
               nextTopic={nextTopic}
               sentences={sentences}
@@ -872,6 +908,7 @@ export default function EnglishPage() {
             setShowScore={setShowScore}
             randomMode={randomMode}
             setRandomMode={setRandomMode}
+            onRandomClick={handleRandomClick}
             showLeft={showLeft}
             setShowLeft={setShowLeft}
             showGrammar={showGrammar}

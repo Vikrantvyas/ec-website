@@ -21,6 +21,7 @@ export default function Controls({
   setShowScore,
   randomMode,
   setRandomMode,
+  onRandomClick,
   showLeft,
   setShowLeft,
   onSwitch,
@@ -90,7 +91,7 @@ export default function Controls({
         {switchLanguageMode ? "Eng | Hi" : "Hi | Eng"}
       </button>
       <button
-        onClick={() => setRandomMode((p: any) => !p)}
+        onClick={onRandomClick}
         className={`${toolBtn} font-medium text-green-700`}
       >
         {randomMode ? "Normal" : "Random"}

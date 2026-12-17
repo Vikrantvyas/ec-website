@@ -10,6 +10,7 @@ import ImageBoard from "./ImageBoard";
 export default function MainBoard({
   isGrammar,
   showGrammar,
+  randomAnimation,
   sentences,
   visible,
   leftCol,
@@ -323,7 +324,50 @@ export default function MainBoard({
   }, [showLeft, showGrammar, showBoard, showImages, showScore]);
 
   const isVertical = layout === "vertical";
+  const tornadoColors = [
+    "#E11D48",
+    "#2563EB",
+    "#059669",
+    "#D97706",
+    "#7C3AED",
+    "#DB2777",
+    "#0891B2",
+    "#EA580C",
+  ];
 
+  const tornadoWords = (sentences || []).slice(0, 24).map(
+    (item: any, index: number) => {
+      const topic = topics?.find(
+        (t: any) => t.id === item.topic_id
+      );
+
+      const word =
+        item.english ||
+        item.question_english ||
+        item.question_text ||
+        item.word ||
+        item.english_word ||
+        item.hindi ||
+        topic?.topic_name ||
+        "RANDOM";
+
+      const directions = [
+        { x: "-42vw", y: "-30vh" },
+        { x: "42vw", y: "-30vh" },
+        { x: "-42vw", y: "30vh" },
+        { x: "42vw", y: "30vh" },
+      ];
+
+      return {
+        id: item.id || index,
+        text: String(word).slice(0, 28),
+        color: tornadoColors[index % tornadoColors.length],
+        x: directions[index % 4].x,
+        y: directions[index % 4].y,
+        delay: `${(index % 8) * 45}ms`,
+      };
+    }
+  );
   const widthClass = isVertical
     ? "w-full"
     : activePanels.length === 1
@@ -416,7 +460,7 @@ export default function MainBoard({
                 </span>
               )}
 
-                          {selectedTopics?.length > 0 && (
+              {selectedTopics?.length > 0 && (
                 <>
                   <span className="shrink-0 whitespace-nowrap rounded bg-green-600 px-2 py-1 text-white font-bold">
                     ({sentences?.length || 0} Sen.)
@@ -614,6 +658,80 @@ export default function MainBoard({
       >
         {panelOrder.map(renderPanel)}
 
+        {randomAnimation && (
+          <div className="absolute top-[30px] right-0 bottom-0 left-0 z-[100] overflow-hidden bg-white flex items-center justify-center">
+            <style jsx>{`
+              @keyframes word-tornado {
+                0% {
+                  opacity: 0;
+                  transform: translate(var(--from-x), var(--from-y))
+                    rotate(0deg) scale(0.7);
+                }
+
+                15% {
+                  opacity: 1;
+                }
+
+                45% {
+                  opacity: 1;
+                  transform: translate(
+                    calc(var(--from-x) * 0.35),
+                    calc(var(--from-y) * 0.35)
+                  ) rotate(360deg) scale(1.15);
+                }
+
+                80% {
+                  opacity: 1;
+                  transform: translate(0, 0) rotate(900deg) scale(0.8);
+                }
+
+                100% {
+                  opacity: 0;
+                  transform: translate(0, 0) rotate(1080deg) scale(0);
+                }
+              }
+
+              .tornado-word {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                white-space: nowrap;
+                font-weight: 800;
+                font-size: clamp(14px, 2vw, 25px);
+                animation: word-tornado 2.8s ease-in-out forwards;
+                animation-delay: var(--delay);
+                transform-origin: center;
+              }
+            `}</style>
+
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              {tornadoWords.map((word: any) => (
+                <span
+                  key={word.id}
+                  className="tornado-word"
+                  style={{
+                    color: word.color,
+                    "--from-x": word.x,
+                    "--from-y": word.y,
+                    "--delay": word.delay,
+                  } as React.CSSProperties}
+                >
+                  {word.text}
+                </span>
+              ))}
+            </div>
+
+            <div className="relative z-10 bg-white/90 px-6 py-3 rounded-xl text-center shadow-sm">
+              <div className="text-2xl font-extrabold tracking-wider text-purple-700">
+                RANDOM QUESTIONS
+              </div>
+              <div className="text-sm font-semibold text-gray-500 mt-1">
+                GET READY!
+              </div>
+            </div>
+          </div>
+        )}
+
         {showReactionMeme && selectedReactionMeme?.mediaUrl && (
           <div className="absolute top-0 left-0 right-0 bottom-0 z-[9990] pointer-events-none flex items-center justify-center">
             {selectedReactionMeme.media_type === "image" && (
@@ -656,3 +774,4 @@ export default function MainBoard({
     </>
   );
 }
+
