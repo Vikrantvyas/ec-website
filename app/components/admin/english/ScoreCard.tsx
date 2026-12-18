@@ -900,18 +900,18 @@ const ScoreCard = forwardRef<any, any>(({
                 );
 
                 const newStudents = zoomParticipants
-  .filter((participantName: string) => {
-    const cleanName = participantName.trim();
+                  .filter((participantName: string) => {
+                    const cleanName = participantName.trim();
 
                     return (
                       cleanName &&
                       !existingNames.has(cleanName.toLowerCase())
                     );
                   })
-                  .map(participantName => ({
-                    name: participantName.trim(),
-                    correct: 0,
-                    total: 0,
+                  .map((participantName: string) => ({
+  name: participantName.trim(),
+  correct: 0,
+  total: 0,
                     selected: false,
                   }));
 
@@ -948,18 +948,17 @@ const ScoreCard = forwardRef<any, any>(({
         </div>
 
 
-        
 
 
-        
+
+
         {/* UNIFIED STUDENT LIST */}
         <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1">
           {students.map((s, i) => (
             <div
               key={i}
-              className={`flex items-center gap-2 justify-between border-b px-1 py-1 ${
-                i === activeIndex ? "bg-yellow-100" : ""
-              }`}
+              className={`flex items-center gap-2 justify-between border-b px-1 py-1 ${i === activeIndex ? "bg-yellow-100" : ""
+                }`}
             >
               <input
                 type="checkbox"
