@@ -10,7 +10,11 @@ type ZoomParticipant = {
   participant_name: string;
 };
 
-export default function ZoomParticipants() {
+export default function ZoomParticipants({
+  onParticipantsChange,
+}: {
+  onParticipantsChange?: (names: string[]) => void;
+}) {
   const [participants, setParticipants] = useState<ZoomParticipant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,10 +37,23 @@ export default function ZoomParticipants() {
       return;
     }
 
-    setParticipants((data || []) as ZoomParticipant[]);
-    setError("");
-    setLastUpdated(new Date());
-    setLoading(false);
+    const loadedParticipants = (data || []) as ZoomParticipant[];
+
+setParticipants(loadedParticipants);
+
+const studentNames = loadedParticipants
+  .filter(
+    (participant) =>
+      participant.participant_name.trim().toLocaleLowerCase("en-IN") !==
+      "english club indore"
+  )
+  .map((participant) => participant.participant_name || "Unknown participant");
+
+onParticipantsChange?.(studentNames);
+
+setError("");
+setLastUpdated(new Date());
+setLoading(false);
   }, []);
 
   // Keep the Zoom account host out of the live student list and count.
@@ -108,55 +125,54 @@ export default function ZoomParticipants() {
             </div>
           ) : (
             <div className="px-3 pt-2">
-  {completedParticipants.length > 0 && (
-    <div className="flex justify-end mb-2">
-      <button
-        type="button"
-        onClick={() => setCompletedParticipants([])}
-        className="text-xs text-blue-600 hover:text-blue-800 font-medium"
-      >
-        Reset Activity
-      </button>
-    </div>
-  )}
+              {completedParticipants.length > 0 && (
+                <div className="flex justify-end mb-2">
+                  <button
+                    type="button"
+                    onClick={() => setCompletedParticipants([])}
+                    className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    Reset Activity
+                  </button>
+                </div>
+              )}
 
-  <ul className="flex flex-col gap-1 pb-2">
-    {visibleParticipants.map((participant, index) => {
-      const participantKey = `${participant.meeting_id}-${participant.participant_id}`;
-      const isCompleted = completedParticipants.includes(participantKey);
+              <ul className="flex flex-col gap-1 pb-2">
+                {visibleParticipants.map((participant, index) => {
+                  const participantKey = `${participant.meeting_id}-${participant.participant_id}`;
+                  const isCompleted = completedParticipants.includes(participantKey);
 
-      return (
-        <li
-          key={participantKey}
-          className={`flex items-center gap-2 text-sm ${
-            isCompleted ? "text-green-700" : "text-gray-800"
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={isCompleted}
-            onChange={(e) => {
-              setCompletedParticipants((prev) =>
-                e.target.checked
-                  ? [...prev, participantKey]
-                  : prev.filter((id) => id !== participantKey)
-              );
-            }}
-            className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-green-600"
-          />
+                  return (
+                    <li
+                      key={participantKey}
+                      className={`flex items-center gap-2 text-sm ${isCompleted ? "text-green-700" : "text-gray-800"
+                        }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isCompleted}
+                        onChange={(e) => {
+                          setCompletedParticipants((prev) =>
+                            e.target.checked
+                              ? [...prev, participantKey]
+                              : prev.filter((id) => id !== participantKey)
+                          );
+                        }}
+                        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-green-600"
+                      />
 
-          <span className="w-5 shrink-0 text-right text-gray-500">
-            {index + 1}.
-          </span>
+                      <span className="w-5 shrink-0 text-right text-gray-500">
+                        {index + 1}.
+                      </span>
 
-          <span className="min-w-0 truncate">
-            {participant.participant_name || "Unknown participant"}
-          </span>
-        </li>
-      );
-    })}
-  </ul>
-</div>
+                      <span className="min-w-0 truncate">
+                        {participant.participant_name || "Unknown participant"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
 
 

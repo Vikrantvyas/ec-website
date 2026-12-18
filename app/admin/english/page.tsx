@@ -15,6 +15,7 @@ export default function EnglishPage() {
   const [days, setDays] = useState<any[]>([]);
   const [topics, setTopics] = useState<any[]>([]);
   const [sentences, setSentences] = useState<any[]>([]);
+  const [zoomParticipants, setZoomParticipants] = useState<string[]>([]);
 
   const [selectedCourse, setSelectedCourse] = useState("");
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
@@ -37,6 +38,15 @@ export default function EnglishPage() {
   const [selectedGrammarTableId, setSelectedGrammarTableId] = useState("");
   const [selectedImageId, setSelectedImageId] = useState("");
   const [selectedReactionMeme, setSelectedReactionMeme] = useState<any>(null);
+  const [commonPopup, setCommonPopup] = useState<any>(null);
+
+  const openCommonPopup = (data: any) => {
+    setCommonPopup(data);
+  };
+
+  const closeCommonPopup = () => {
+    setCommonPopup(null);
+  };
   const [layout, setLayout] = useState<"horizontal" | "vertical">("horizontal");
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -793,15 +803,14 @@ export default function EnglishPage() {
         selectedDays={selectedDays}
         selectedTopics={selectedTopics}
         setSelectedTopics={setSelectedTopics}
-
         setSelectedDays={setSelectedDays}
         selectedGrammarTableId={selectedGrammarTableId}
         setSelectedGrammarTableId={setSelectedGrammarTableId}
         selectedImageId={selectedImageId}
         setSelectedImageId={setSelectedImageId}
-        selectedReactionMeme={selectedReactionMeme}
         refreshData={refreshData}
-
+        refreshTopicCount={refreshTopicCount}
+        onPresentContent={openCommonPopup}
       />
       <div className="flex-1 flex items-start pl-3 pt-1 gap-3 min-w-0 overflow-hidden">
 
@@ -847,6 +856,9 @@ export default function EnglishPage() {
               setSelectedGrammarTableId={setSelectedGrammarTableId}
               selectedImageId={selectedImageId}
               selectedReactionMeme={selectedReactionMeme}
+              zoomParticipants={zoomParticipants}
+              commonPopup={commonPopup}
+              onCloseCommonPopup={closeCommonPopup}
               showImages={showImages}
               setShowImages={setShowImages}
               showMemes={showMemes}
@@ -929,11 +941,15 @@ export default function EnglishPage() {
                   prev?.id === meme.id ? null : meme
                 );
               }}
+              onPresentMeme={openCommonPopup}
             />
           )}
 
         </div>
-        <ZoomParticipants />
+        <ZoomParticipants
+  onPresentContent={openCommonPopup}
+  onParticipantsChange={setZoomParticipants}
+/>
       </div>
 
 

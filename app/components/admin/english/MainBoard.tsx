@@ -50,6 +50,7 @@ export default function MainBoard({
   isMCQ,
   studentMode,
   selectedReactionMeme,
+  zoomParticipants = [],
 }: any) {
 
   const scoreRef = useRef<any>(null);
@@ -638,6 +639,7 @@ export default function MainBoard({
         >
           <ScoreCard
             ref={scoreRef}
+            zoomParticipants={zoomParticipants}
             onCorrect={handleCorrect}
             onPass={handlePass}
             onReset={handleReset}

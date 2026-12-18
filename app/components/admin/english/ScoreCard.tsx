@@ -14,6 +14,7 @@ const ScoreCard = forwardRef<any, any>(({
   onPass,
   imageMode = false,
   onImageNext,
+  zoomParticipants = [],
 }: any, ref) => {
 
   const [score, setScore] = useState(0);
@@ -21,6 +22,7 @@ const ScoreCard = forwardRef<any, any>(({
 
   const [students, setStudents] = useState<any[]>([]);
   const [name, setName] = useState("");
+
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
   const [time, setTime] = useState(0);
@@ -163,9 +165,10 @@ const ScoreCard = forwardRef<any, any>(({
 
     setStudents(prev => [
       {
-        name,
+        name: name.trim(),
         correct: 0,
         total: 0,
+        selected: true,
       },
       ...prev,
     ]);
@@ -182,9 +185,9 @@ const ScoreCard = forwardRef<any, any>(({
   // START GAME
   // =========================================================
 
-  const startGame = () => {
+  const startGame = (studentsToStart: any[] = students) => {
 
-    if (students.length === 0) return;
+    if (studentsToStart.length === 0) return;
 
     setStarted(true);
     setShowResult(false);
@@ -221,7 +224,17 @@ const ScoreCard = forwardRef<any, any>(({
     }
 
   };
+  const handleStartWithSelectedParticipants = () => {
+    const selectedStudents = students.filter(
+      student => student.selected
+    );
 
+    if (selectedStudents.length === 0) return;
+
+    setStudents(selectedStudents);
+
+    startGame(selectedStudents);
+  };
 
   // =========================================================
   // NEXT IMAGE
@@ -878,7 +891,39 @@ const ScoreCard = forwardRef<any, any>(({
             placeholder="Student name"
             className="flex-1 border px-2 py-1"
           />
+          <button
+            type="button"
+            onClick={() => {
+              setStudents(prev => {
+                const existingNames = new Set(
+                  prev.map(student => student.name.trim().toLowerCase())
+                );
 
+                const newStudents = zoomParticipants
+                  .filter(participantName => {
+                    const cleanName = participantName.trim();
+
+                    return (
+                      cleanName &&
+                      !existingNames.has(cleanName.toLowerCase())
+                    );
+                  })
+                  .map(participantName => ({
+                    name: participantName.trim(),
+                    correct: 0,
+                    total: 0,
+                    selected: false,
+                  }));
+
+                return [...prev, ...newStudents];
+              });
+            }}
+            title="Load Zoom Participants"
+            aria-label="Load Zoom Participants"
+            className="bg-slate-700 hover:bg-slate-800 text-white w-8 h-8 rounded text-lg flex items-center justify-center shrink-0"
+          >
+            👥
+          </button>
           <button
             onClick={addStudent}
             className="bg-blue-600 text-white px-3 rounded"
@@ -887,7 +932,7 @@ const ScoreCard = forwardRef<any, any>(({
           </button>
 
           <button
-            onClick={startGame}
+            onClick={handleStartWithSelectedParticipants}
             className="bg-green-600 text-white px-3 rounded"
           >
             Start
@@ -903,118 +948,105 @@ const ScoreCard = forwardRef<any, any>(({
         </div>
 
 
-        {/* STUDENTS */}
+        
 
-        <div className="flex-1 overflow-y-auto p-2 space-y-2">
 
+        
+        {/* UNIFIED STUDENT LIST */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-2 py-1">
           {students.map((s, i) => (
-
             <div
               key={i}
-              className={`flex items-center gap-3 justify-between border p-2 rounded ${i === activeIndex
-                ? "bg-yellow-100"
-                : ""
-                }`}
+              className={`flex items-center gap-2 justify-between border-b px-1 py-1 ${
+                i === activeIndex ? "bg-yellow-100" : ""
+              }`}
             >
+              <input
+                type="checkbox"
+                checked={!!s.selected}
+                disabled={started}
+                onChange={(e) => {
+                  const checked = e.target.checked;
 
-              <div>
+                  setStudents(prev =>
+                    prev.map((student, index) =>
+                      index === i
+                        ? { ...student, selected: checked }
+                        : student
+                    )
+                  );
+                }}
+                className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-green-600"
+              />
+
+              <div className="flex-1 min-w-0 truncate text-sm">
                 {s.name}
               </div>
 
-              <div className="flex items-center gap-2">
-
-
-                {/* MINUS */}
-
+              <div className="flex items-center gap-1 shrink-0">
                 <button
+                  type="button"
                   onClick={() => {
-
                     setStudents(prev => {
-
                       const copy = [...prev];
 
                       if (copy[i].correct > 0) {
-
                         copy[i].correct -= 1;
-
                         setScore(p => p - 1);
-
                       }
 
                       return copy;
-
                     });
-
                   }}
-                  className="bg-red-500 text-white px-2 rounded"
+                  className="bg-red-500 text-white w-6 h-6 rounded text-sm"
                 >
-                  -
+                  −
                 </button>
 
-
-                {/* DISPLAY */}
-
-                <div className="font-bold w-16 text-center">
+                <div className="font-bold text-xs w-12 text-center">
                   {s.correct}/{s.total}
                 </div>
 
-
-                {/* PLUS */}
-
                 <button
+                  type="button"
                   onClick={() => {
-
                     setStudents(prev => {
-
                       const copy = [...prev];
-
                       copy[i].correct += 1;
-
                       setScore(p => p + 1);
-
                       triggerCelebration();
-
                       return copy;
-
                     });
-
                   }}
-                  className="bg-green-600 text-white px-2 rounded"
+                  className="bg-green-600 text-white w-6 h-6 rounded text-sm"
                 >
                   +
                 </button>
 
-
-                {/* DELETE */}
-
                 <button
+                  type="button"
                   onClick={() => {
-
                     setStudents(prev =>
-                      prev.filter(
-                        (_, index) => index !== i
-                      )
+                      prev.filter((_, index) => index !== i)
                     );
 
                     if (activeIndex === i) {
                       setActiveIndex(null);
+                    } else if (activeIndex !== null && i < activeIndex) {
+                      setActiveIndex(activeIndex - 1);
                     }
-
                   }}
-                  className="bg-red-600 text-white px-2 rounded"
+                  className="bg-red-600 text-white w-6 h-6 rounded text-sm"
                 >
-                  ✕
+                  ×
                 </button>
-
               </div>
-
             </div>
-
           ))}
-
         </div>
 
-      </div>
+
+      </div >
 
     </>
   );
