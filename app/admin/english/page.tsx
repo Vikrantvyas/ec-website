@@ -941,13 +941,12 @@ export default function EnglishPage() {
                   prev?.id === meme.id ? null : meme
                 );
               }}
-              onPresentMeme={openCommonPopup}
+              
             />
           )}
 
         </div>
         <ZoomParticipants
-  onPresentContent={openCommonPopup}
   onParticipantsChange={setZoomParticipants}
 />
       </div>
