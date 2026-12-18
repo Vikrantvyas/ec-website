@@ -900,8 +900,8 @@ const ScoreCard = forwardRef<any, any>(({
                 );
 
                 const newStudents = zoomParticipants
-                  .filter(participantName => {
-                    const cleanName = participantName.trim();
+  .filter((participantName: string) => {
+    const cleanName = participantName.trim();
 
                     return (
                       cleanName &&

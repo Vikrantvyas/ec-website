@@ -941,14 +941,14 @@ export default function EnglishPage() {
                   prev?.id === meme.id ? null : meme
                 );
               }}
-              
+
             />
           )}
 
         </div>
         <ZoomParticipants
-  onParticipantsChange={setZoomParticipants}
-/>
+          onParticipantsChange={setZoomParticipants}
+        />
       </div>
 
 
