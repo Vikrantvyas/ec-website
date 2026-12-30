@@ -23,6 +23,7 @@ type MetaLead = {
   english_level: string | null;
   demo_class_time: string | null;
   knows_zoom: string | null;
+  course: string | null;
   lead_source: string | null;
   community_button_clicked: boolean | null;
   community_button_clicked_at: string | null;
@@ -38,6 +39,7 @@ type ColumnKey =
   | "adSet"
   | "ad"
   | "form"
+  | "course"
   | "age"
   | "education"
   | "english"
@@ -66,6 +68,7 @@ const columns: {
     { key: "adSet", label: "Ad Set" },
     { key: "ad", label: "Ad" },
     { key: "form", label: "Form" },
+    { key: "course", label: "Course" },
     { key: "age", label: "Age" },
     { key: "education", label: "Education" },
     { key: "english", label: "English" },
@@ -85,6 +88,7 @@ const defaultVisibleColumns: Record<ColumnKey, boolean> = {
   adSet: true,
   ad: true,
   form: true,
+  course: true,
   age: true,
   education: true,
   english: true,
@@ -125,6 +129,8 @@ function getCellValue(
       return lead.ad_name || "-";
     case "form":
       return lead.form_name || "-";
+    case "course":
+      return lead.course || "-";
     case "age":
       return lead.age || "-";
     case "education":

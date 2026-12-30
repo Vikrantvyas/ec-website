@@ -27,6 +27,7 @@ type MetaLead = {
     english_level: string | null;
     demo_class_time: string | null;
     knows_zoom: string | null;
+    course: string | null;
     lead_source: string | null;
     community_button_clicked: boolean | null;
     community_button_clicked_at: string | null;

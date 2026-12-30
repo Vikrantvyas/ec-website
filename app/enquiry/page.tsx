@@ -116,6 +116,18 @@ const formatName = (name: string) =>
 function EnquiryPage() {
     const [formData, setFormData] = useState<FormData>(initialForm);
     const searchParams = useSearchParams();
+
+    const courseParam = searchParams.get("course") || "";
+
+    const offlineCourseMap: Record<string, string> = {
+        tally: "Tally",
+        cpct: "CPCT",
+        "basic-computer-pro": "B. Computer",
+    };
+
+    const offlineCourse = offlineCourseMap[courseParam] || null;
+    const isOfflineComputerCourse = Boolean(offlineCourse);
+
     const trackingId = searchParams.get("tracking_id");
 
     const leadSource =
@@ -139,6 +151,7 @@ function EnquiryPage() {
     type ExistingEnquiry = FormData & {
         id: string;
         created_time: string;
+        course?: string | null;
     };
 
     const [existingEnquiry, setExistingEnquiry] =
@@ -190,13 +203,19 @@ function EnquiryPage() {
     const checkDuplicateEnquiry = async () => {
         const phone = formData.whatsapp_number;
 
-        const { data, error } = await supabase
+        let query = supabase
             .from("meta_leads")
             .select(
-                "id, created_time, full_name, whatsapp_number, age, education, english_level, demo_class_time, knows_zoom"
+                "id, created_time, full_name, whatsapp_number, age, education, english_level, demo_class_time, knows_zoom, course"
             )
+            .eq("whatsapp_number", phone);
 
-            .eq("whatsapp_number", phone)
+        if (isOfflineComputerCourse && offlineCourse) {
+            query = query.eq("course", offlineCourse);
+        } else {
+            query = query.is("course", null);
+        }
+        const { data, error } = await query
             .order("created_time", { ascending: false })
             .limit(1);
 
@@ -226,14 +245,13 @@ function EnquiryPage() {
         }
 
         if (field === "demo_class_time") {
-            setQuestionStep(5);
+            setQuestionStep(isOfflineComputerCourse ? 3 : 5);
         }
 
         if (field === "knows_zoom") {
             setQuestionStep(6);
         }
     };
-
     const goBack = () => {
         if (questionStep === 1) {
             setStarted(false);
@@ -260,10 +278,15 @@ function EnquiryPage() {
         if (
             !basicDetailsValid ||
             !formData.age ||
-            !formData.education ||
-            !formData.english_level ||
             !formData.demo_class_time ||
-            !formData.knows_zoom
+            (
+                !isOfflineComputerCourse &&
+                (
+                    !formData.education ||
+                    !formData.english_level ||
+                    !formData.knows_zoom
+                )
+            )
         ) {
             return;
         }
@@ -279,10 +302,11 @@ function EnquiryPage() {
                     full_name: formatName(formData.full_name),
                     whatsapp_number: formData.whatsapp_number,
                     age: formData.age,
-                    education: formData.education,
-                    english_level: formData.english_level,
+                    education: isOfflineComputerCourse ? null : formData.education,
+                    english_level: isOfflineComputerCourse ? null : formData.english_level,
                     demo_class_time: formData.demo_class_time,
-                    knows_zoom: formData.knows_zoom,
+                    knows_zoom: isOfflineComputerCourse ? null : formData.knows_zoom,
+                    ...(isOfflineComputerCourse ? { course: offlineCourse } : {}),
                     updated_at: new Date().toISOString(),
                 })
                 .eq("id", editingExistingId);
@@ -310,10 +334,11 @@ function EnquiryPage() {
                     full_name: formatName(formData.full_name),
                     whatsapp_number: formData.whatsapp_number,
                     age: formData.age,
-                    education: formData.education,
-                    english_level: formData.english_level,
+                    education: isOfflineComputerCourse ? null : formData.education,
+                    english_level: isOfflineComputerCourse ? null : formData.english_level,
                     demo_class_time: formData.demo_class_time,
-                    knows_zoom: formData.knows_zoom,
+                    knows_zoom: isOfflineComputerCourse ? null : formData.knows_zoom,
+                    course: offlineCourse,
                     processed: false,
                 })
                 .select("id")
@@ -353,7 +378,7 @@ function EnquiryPage() {
             (window as any).fbq?.("track", "Lead");
         }
 
-        if (trackingId) {
+        if (trackingId && !isOfflineComputerCourse) {
             const { data: functionResult, error: functionError } =
                 await supabase.functions.invoke("whatsapp-form-submit", {
                     body: {
@@ -380,7 +405,7 @@ function EnquiryPage() {
             }
         }
         // Send connected WhatsApp template only for a new enquiry.
-        if (!editingExistingId && submittedId) {
+        if (!editingExistingId && submittedId && !isOfflineComputerCourse) {
             const {
                 data: templateResult,
                 error: templateError,
@@ -416,10 +441,18 @@ function EnquiryPage() {
             : "border-gray-200 bg-white text-gray-800 hover:border-blue-400"
         }`;
 
-    const progress = Math.min(questionStep, 5) * 20;
+    const totalQuestions = isOfflineComputerCourse ? 2 : 5;
+    const progress = Math.min(questionStep, totalQuestions) * (100 / totalQuestions);
 
-    const motivation =
-        questionStep === 1
+    const motivation = isOfflineComputerCourse
+        ? questionStep === 1
+            ? "🎯 शुरुआत हो गई! बस 1 सवाल और।"
+            : questionStep === 2
+                ? "शानदार! अब अपना पसंदीदा Class Timing चुनें।"
+                : questionStep === 3
+                    ? "🎉 शानदार! आपने दोनों सवाल पूरे कर लिए।"
+                    : ""
+        : questionStep === 1
             ? "🎯 शुरुआत हो गई! बस 5 छोटे जवाब और।"
             : questionStep === 2
                 ? "बहुत बढ़िया! 4 जवाब और बाकी हैं।"
@@ -500,41 +533,58 @@ function EnquiryPage() {
                                     </p>
                                 </div>
 
+                                {!isOfflineComputerCourse && (
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-xs text-gray-500">
+                                            पढ़ाई
+                                        </p>
+                                        <p className="mt-1 font-bold text-gray-900">
+                                            {existingEnquiry.education}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {isOfflineComputerCourse && (
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-xs text-gray-500">
+                                            Course
+                                        </p>
+                                        <p className="mt-1 font-bold text-gray-900">
+                                            {existingEnquiry.course || offlineCourse}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {!isOfflineComputerCourse && (
+                                    <div className="rounded-xl bg-white p-3 sm:col-span-2">
+                                        <p className="text-xs text-gray-500">
+                                            English Level
+                                        </p>
+                                        <p className="mt-1 font-bold text-gray-900">
+                                            {englishLevelText}
+                                        </p>
+                                    </div>
+                                )}
+
                                 <div className="rounded-xl bg-white p-3">
                                     <p className="text-xs text-gray-500">
-                                        पढ़ाई
-                                    </p>
-                                    <p className="mt-1 font-bold text-gray-900">
-                                        {existingEnquiry.education}
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl bg-white p-3 sm:col-span-2">
-                                    <p className="text-xs text-gray-500">
-                                        English Level
-                                    </p>
-                                    <p className="mt-1 font-bold text-gray-900">
-                                        {englishLevelText}
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl bg-white p-3">
-                                    <p className="text-xs text-gray-500">
-                                        Demo Class Time
+                                        {isOfflineComputerCourse ? "Class Timing" : "Demo Class Time"}
                                     </p>
                                     <p className="mt-1 font-bold text-blue-700">
                                         {existingEnquiry.demo_class_time}
                                     </p>
                                 </div>
 
-                                <div className="rounded-xl bg-white p-3">
-                                    <p className="text-xs text-gray-500">
-                                        Zoom Class
-                                    </p>
-                                    <p className="mt-1 font-bold text-gray-900">
-                                        {existingEnquiry.knows_zoom}
-                                    </p>
-                                </div>
+                                {!isOfflineComputerCourse && (
+                                    <div className="rounded-xl bg-white p-3">
+                                        <p className="text-xs text-gray-500">
+                                            Zoom Class
+                                        </p>
+                                        <p className="mt-1 font-bold text-gray-900">
+                                            {existingEnquiry.knows_zoom}
+                                        </p>
+                                    </div>
+                                )}
 
                             </div>
                         </div>
@@ -641,11 +691,15 @@ function EnquiryPage() {
                                 </div>
 
                                 <p className="mt-3 text-lg font-bold leading-7 text-gray-900">
-                                    आगे की जानकारी आपके WhatsApp Number पर भेजी जा रही है।
+                                    {isOfflineComputerCourse
+                                        ? "आपकी Enquiry English Club में सफलतापूर्वक दर्ज हो गई है।"
+                                        : "आगे की जानकारी आपके WhatsApp Number पर भेजी जा रही है।"}
                                 </p>
 
                                 <p className="mt-2 text-sm text-gray-600">
-                                    कृपया अपना WhatsApp चेक करें।
+                                    {isOfflineComputerCourse
+                                        ? "हमारी टीम आपसे जल्द संपर्क करेगी।"
+                                        : "कृपया अपना WhatsApp चेक करें।"}
                                 </p>
 
                             </div>
@@ -722,7 +776,9 @@ function EnquiryPage() {
                             </div>
 
                             <p className="mt-3 text-center text-sm font-semibold text-gray-700">
-                                ✨ आपके नाम और नम्‍बर के बिना, आपको सही बैच का टाईम और लिंक नहीं भेज पाएंगे
+                                ✨ {isOfflineComputerCourse
+                                    ? "आपके नाम और नम्बर के बिना, हम आपसे संपर्क नहीं कर पाएंगे।"
+                                    : "आपके नाम और नम्‍बर के बिना, आपको सही बैच का टाईम और लिंक नहीं भेज पाएंगे"}
                             </p>
                         </div>
                     )}
@@ -737,7 +793,7 @@ function EnquiryPage() {
                                 </p>
 
                                 <span className="shrink-0 text-sm font-bold text-gray-500">
-                                    {Math.min(questionStep, 5)}/5
+                                    {Math.min(questionStep, totalQuestions)}/{totalQuestions}
                                 </span>
                             </div>
 
@@ -913,8 +969,35 @@ function EnquiryPage() {
                                     </div>
                                 )}
 
-                                {/* QUESTION 2 — EDUCATION */}
-                                {questionStep === 2 && (
+                                {/* QUESTION 2 — EDUCATION / CLASS TIMING */}
+
+                                {questionStep === 2 && isOfflineComputerCourse && (
+                                    <div>
+                                        <label className="mb-4 block text-lg font-semibold text-gray-800">
+                                            आप किस समय क्लास करना चाहेंगे? *
+                                        </label>
+
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {DEMO_TIME_OPTIONS.map((time) => (
+                                                <button
+                                                    type="button"
+                                                    key={time}
+                                                    onClick={() => handleOption("demo_class_time", time)}
+                                                    className={optionClass(
+                                                        formData.demo_class_time === time
+                                                    )}
+                                                >
+                                                    <span className="mr-2">
+                                                        {formData.demo_class_time === time ? "◉" : "○"}
+                                                    </span>
+                                                    {time}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {questionStep === 2 && !isOfflineComputerCourse && (
                                     <div>
                                         <label className="mb-4 block text-lg font-semibold text-gray-800">
                                             आपकी पढ़ाई क्या हुई है? *
@@ -931,22 +1014,14 @@ function EnquiryPage() {
                                                 <button
                                                     type="button"
                                                     key={option}
-                                                    onClick={() =>
-                                                        handleOption(
-                                                            "education",
-                                                            option
-                                                        )
-                                                    }
+                                                    onClick={() => handleOption("education", option)}
                                                     className={optionClass(
                                                         formData.education === option
                                                     )}
                                                 >
                                                     <span className="mr-3">
-                                                        {formData.education === option
-                                                            ? "◉"
-                                                            : "○"}
+                                                        {formData.education === option ? "◉" : "○"}
                                                     </span>
-
                                                     {option}
                                                 </button>
                                             ))}
@@ -955,7 +1030,7 @@ function EnquiryPage() {
                                 )}
 
                                 {/* {/* QUESTION 3 — ENGLISH LEVEL */}
-                                {questionStep === 3 && (
+                                {questionStep === 3 && !isOfflineComputerCourse && (
                                     <div>
                                         <label className="mb-4 block text-lg font-semibold text-gray-800">
                                             अभी इंग्लिश का लेवल क्या है? *
@@ -1003,7 +1078,7 @@ function EnquiryPage() {
                                 )}
 
                                 {/* QUESTION 4 — DEMO TIME */}
-                                {questionStep === 4 && (
+                                {questionStep === 4 && !isOfflineComputerCourse && (
                                     <div className="space-y-6">
                                         <h2 className="text-lg font-bold text-gray-800">
                                             आप Demo Class कब ले सकते हैं? *
@@ -1075,7 +1150,7 @@ function EnquiryPage() {
 
 
                                 {/* QUESTION 5 — ZOOM */}
-                                {questionStep === 5 && (
+                                {questionStep === 5 && !isOfflineComputerCourse && (
                                     <div>
                                         <label className="mb-4 block text-lg font-semibold text-gray-800">
                                             क्या आप जूम क्लास के बारे में जानते हैं? *
@@ -1113,7 +1188,7 @@ function EnquiryPage() {
                                 )}
 
                                 {/* SUBMIT */}
-                                {questionStep === 6 && (
+                                {questionStep === (isOfflineComputerCourse ? 3 : 6) && (
                                     <div className="text-center">
 
                                         <div className="mb-5 text-5xl">
@@ -1132,8 +1207,8 @@ function EnquiryPage() {
                                             type="submit"
                                             disabled={isSubmitting}
                                             className={`mt-6 w-full rounded-lg px-4 py-3 font-semibold text-white transition ${isSubmitting
-                                                    ? "cursor-not-allowed bg-blue-400"
-                                                    : "bg-blue-600 hover:bg-blue-700"
+                                                ? "cursor-not-allowed bg-blue-400"
+                                                : "bg-blue-600 hover:bg-blue-700"
                                                 }`}
                                         >
                                             {isSubmitting ? (
@@ -1142,7 +1217,9 @@ function EnquiryPage() {
                                                     कृपया प्रतीक्षा करें...
                                                 </span>
                                             ) : (
-                                                "Free Demo Class के टाईम और लिंक के लिए क्लिक करें →"
+                                                isOfflineComputerCourse
+    ? "अपनी Enquiry जमा करें →"
+    : "Free Demo Class के टाईम और लिंक के लिए क्लिक करें →"
                                             )}
                                         </button>
                                     </div>
