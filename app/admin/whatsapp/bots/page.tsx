@@ -998,6 +998,7 @@ export default function WhatsAppBotsPage() {
                 status: "draft",
                 start_mode: bot.start_mode,
                 trigger_keyword: bot.trigger_keyword,
+                source_template_id: null,
                 flow: bot.flow,
             });
 
@@ -1348,19 +1349,12 @@ export default function WhatsAppBotsPage() {
                                         value={selectedTemplateId}
                                         onChange={(event) => {
                                             const templateId = event.target.value;
-                                            setSelectedTemplateId(templateId);
 
                                             if (!templateId) return;
+                                            
+                                            setSelectedTemplateId(templateId);
 
-                                            const existingBot = bots.find(
-                                                (bot) => bot.source_template_id === templateId
-                                            );
 
-                                            if (existingBot) {
-                                                editBot(existingBot);
-                                                setNotice(`यह Template पहले से "${existingBot.name}" Bot से जुड़ा है।`);
-                                                return;
-                                            }
 
                                             const template = approvedTemplates.find(
                                                 (item) => item.id === templateId
@@ -1368,10 +1362,7 @@ export default function WhatsAppBotsPage() {
 
                                             if (!template) return;
 
-                                            setName(template.template_name);
-                                            setDescription(
-                                                `WhatsApp Template: ${template.template_name} (${template.language_code})`
-                                            );
+
 
                                             const components = template.components ?? [];
                                             const body = components.find(
@@ -1389,7 +1380,8 @@ export default function WhatsAppBotsPage() {
 
                                             const firstNodeId = makeId();
 
-                                            setFlow({
+                                            setFlow((current) => ({
+                                                ...current,
                                                 nodes: [
                                                     {
                                                         id: firstNodeId,
@@ -1401,14 +1393,13 @@ export default function WhatsAppBotsPage() {
                                                             nextNodeId: "",
                                                         })),
                                                     },
+                                                    ...current.nodes.slice(1),
                                                 ],
-                                                globalFollowUps: [],
-                                            });
+                                                globalFollowUps: current.globalFollowUps ?? [],
+                                            }));
                                             setExpandedNodeId(firstNodeId);
 
-                                            setStatus("draft");
-                                            setStartMode("manual");
-                                            setTriggerKeyword("");
+
                                         }}
                                     >
                                         <option value="">Select approved template</option>
@@ -2478,103 +2469,103 @@ export default function WhatsAppBotsPage() {
                                                         </div>
                                                     )}
                                                     {["image", "video", "document"].includes(node.type) && (
-    <div className="mb-4 space-y-3 rounded-xl border border-purple-200 bg-purple-50/50 p-4">
-        <p className="text-sm font-semibold text-slate-800">
-            {node.type === "image"
-                ? "Image Message Settings"
-                : node.type === "video"
-                    ? "Video Message Settings"
-                    : "Document Message Settings"}
-        </p>
+                                                        <div className="mb-4 space-y-3 rounded-xl border border-purple-200 bg-purple-50/50 p-4">
+                                                            <p className="text-sm font-semibold text-slate-800">
+                                                                {node.type === "image"
+                                                                    ? "Image Message Settings"
+                                                                    : node.type === "video"
+                                                                        ? "Video Message Settings"
+                                                                        : "Document Message Settings"}
+                                                            </p>
 
-        <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-            Upload {node.type === "image" ? "Image" : node.type === "video" ? "Video" : "PDF Document"}
+                                                            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                                                                Upload {node.type === "image" ? "Image" : node.type === "video" ? "Video" : "PDF Document"}
 
-            <input
-                type="file"
-                accept={
-                    node.type === "image"
-                        ? "image/jpeg,image/png"
-                        : node.type === "video"
-                            ? "video/mp4"
-                            : "application/pdf"
-                }
-                className={`${field} file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-700`}
-                disabled={uploadingNodeId === node.id}
-                onChange={(event) => {
-                    const file = event.target.files?.[0];
+                                                                <input
+                                                                    type="file"
+                                                                    accept={
+                                                                        node.type === "image"
+                                                                            ? "image/jpeg,image/png"
+                                                                            : node.type === "video"
+                                                                                ? "video/mp4"
+                                                                                : "application/pdf"
+                                                                    }
+                                                                    className={`${field} file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-emerald-700`}
+                                                                    disabled={uploadingNodeId === node.id}
+                                                                    onChange={(event) => {
+                                                                        const file = event.target.files?.[0];
 
-                    if (file) {
-                        void uploadBotMedia(node.id, file);
-                    }
+                                                                        if (file) {
+                                                                            void uploadBotMedia(node.id, file);
+                                                                        }
 
-                    event.target.value = "";
-                }}
-            />
-        </label>
+                                                                        event.target.value = "";
+                                                                    }}
+                                                                />
+                                                            </label>
 
-        {uploadingNodeId === node.id && (
-            <p className="text-sm font-medium text-blue-700">
-                <LoaderCircle size={15} className="mr-1 inline animate-spin" />
-                Uploading media...
-            </p>
-        )}
+                                                            {uploadingNodeId === node.id && (
+                                                                <p className="text-sm font-medium text-blue-700">
+                                                                    <LoaderCircle size={15} className="mr-1 inline animate-spin" />
+                                                                    Uploading media...
+                                                                </p>
+                                                            )}
 
-        {node.mediaUrl && (
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-                <p className="break-all text-xs text-slate-500">
-                    {node.mediaFileName || "Uploaded Media"}
-                </p>
+                                                            {node.mediaUrl && (
+                                                                <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                                                                    <p className="break-all text-xs text-slate-500">
+                                                                        {node.mediaFileName || "Uploaded Media"}
+                                                                    </p>
 
-                {node.type === "image" && (
-                    <img
-                        src={node.mediaUrl}
-                        alt="Uploaded image preview"
-                        className="max-h-64 rounded-lg object-contain"
-                    />
-                )}
+                                                                    {node.type === "image" && (
+                                                                        <img
+                                                                            src={node.mediaUrl}
+                                                                            alt="Uploaded image preview"
+                                                                            className="max-h-64 rounded-lg object-contain"
+                                                                        />
+                                                                    )}
 
-                {node.type === "video" && (
-                    <video
-                        controls
-                        preload="metadata"
-                        className="max-h-64 w-full rounded-lg bg-black"
-                        src={node.mediaUrl}
-                    />
-                )}
+                                                                    {node.type === "video" && (
+                                                                        <video
+                                                                            controls
+                                                                            preload="metadata"
+                                                                            className="max-h-64 w-full rounded-lg bg-black"
+                                                                            src={node.mediaUrl}
+                                                                        />
+                                                                    )}
 
-                {node.type === "document" && (
-                    <a
-                        href={node.mediaUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sm font-semibold text-blue-700 underline"
-                    >
-                        View PDF Document
-                    </a>
-                )}
-            </div>
-        )}
+                                                                    {node.type === "document" && (
+                                                                        <a
+                                                                            href={node.mediaUrl}
+                                                                            target="_blank"
+                                                                            rel="noreferrer"
+                                                                            className="text-sm font-semibold text-blue-700 underline"
+                                                                        >
+                                                                            View PDF Document
+                                                                        </a>
+                                                                    )}
+                                                                </div>
+                                                            )}
 
-        {(node.type === "image" || node.type === "video") && (
-            <label className="block space-y-1.5 text-sm font-medium text-slate-700">
-                {node.type === "image" ? "Image Caption" : "Video Caption"}
+                                                            {(node.type === "image" || node.type === "video") && (
+                                                                <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+                                                                    {node.type === "image" ? "Image Caption" : "Video Caption"}
 
-                <textarea
-                    className={field}
-                    rows={3}
-                    value={node.mediaCaption ?? ""}
-                    onChange={(event) =>
-                        updateNode(node.id, {
-                            mediaCaption: event.target.value,
-                        })
-                    }
-                    placeholder="Media के साथ भेजने के लिए Caption लिखें..."
-                />
-            </label>
-        )}
-    </div>
-)}
+                                                                    <textarea
+                                                                        className={field}
+                                                                        rows={3}
+                                                                        value={node.mediaCaption ?? ""}
+                                                                        onChange={(event) =>
+                                                                            updateNode(node.id, {
+                                                                                mediaCaption: event.target.value,
+                                                                            })
+                                                                        }
+                                                                        placeholder="Media के साथ भेजने के लिए Caption लिखें..."
+                                                                    />
+                                                                </label>
+                                                            )}
+                                                        </div>
+                                                    )}
                                                     {(node.type === "buttons" || node.type === "list") && (
                                                         <div className="space-y-3">
 
