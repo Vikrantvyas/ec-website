@@ -126,7 +126,15 @@ function EnquiryPage() {
     };
 
     const offlineCourse = offlineCourseMap[courseParam] || null;
-    const isOfflineComputerCourse = Boolean(offlineCourse);
+const isOfflineComputerCourse = Boolean(offlineCourse);
+
+const formKeyMap: Record<string, string> = {
+    tally: "tally_enquiry",
+    cpct: "cpct_enquiry",
+    "basic-computer-pro": "basic_computer_pro_enquiry",
+};
+
+const formKey = formKeyMap[courseParam] || "online_english_enquiry";
 
     const trackingId = searchParams.get("tracking_id");
 
@@ -405,18 +413,19 @@ function EnquiryPage() {
             }
         }
         // Send connected WhatsApp template only for a new enquiry.
-        if (!editingExistingId && submittedId && !isOfflineComputerCourse) {
-            const {
-                data: templateResult,
-                error: templateError,
-            } = await supabase.functions.invoke(
-                "whatsapp-form-template-submit",
-                {
-                    body: {
-                        lead_id: submittedId,
-                    },
-                }
-            );
+        if (!editingExistingId && submittedId) {
+    const {
+        data: templateResult,
+        error: templateError,
+    } = await supabase.functions.invoke(
+        "whatsapp-form-template-submit",
+        {
+            body: {
+                lead_id: submittedId,
+                form_key: formKey,
+            },
+        }
+    );
 
             if (templateError) {
                 console.error(
@@ -1218,8 +1227,8 @@ function EnquiryPage() {
                                                 </span>
                                             ) : (
                                                 isOfflineComputerCourse
-    ? "अपनी Enquiry जमा करें →"
-    : "Free Demo Class के टाईम और लिंक के लिए क्लिक करें →"
+                                                    ? "अपनी Enquiry जमा करें →"
+                                                    : "Free Demo Class के टाईम और लिंक के लिए क्लिक करें →"
                                             )}
                                         </button>
                                     </div>
