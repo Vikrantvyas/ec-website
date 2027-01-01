@@ -197,6 +197,11 @@ export default function MetaReportTable({
 }: MetaReportTableProps) {
   const [showColumnMenu, setShowColumnMenu] = useState(false);
   const columnMenuRef = useRef<HTMLDivElement>(null);
+  const topScrollRef = useRef<HTMLDivElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [tableScrollWidth, setTableScrollWidth] = useState(0);
+
   const lastSelectedIndexRef = useRef<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -486,6 +491,26 @@ export default function MetaReportTable({
   const visibleColumnList = columns.filter(
     (column) => visibleColumns[column.key]
   );
+  useEffect(() => {
+    const table = tableRef.current;
+    if (!table) return;
+
+    const updateWidth = () => {
+      setTableScrollWidth(table.scrollWidth);
+    };
+
+    updateWidth();
+
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(table);
+
+    window.addEventListener("resize", updateWidth);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, [leads.length, visibleColumnList.length]);
   return (
     <div className="mt-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       {/* Header */}
@@ -638,46 +663,74 @@ export default function MetaReportTable({
           Please select at least one column.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-max w-full text-left text-sm">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
-              <tr>
+        <>
+          <div
+            ref={topScrollRef}
+            onScroll={(event) => {
+              if (tableScrollRef.current) {
+                tableScrollRef.current.scrollLeft =
+                  event.currentTarget.scrollLeft;
+              }
+            }}
+            className="overflow-x-auto overflow-y-hidden border-b border-gray-200"
+            aria-label="Scroll table horizontally"
+          >
+            <div style={{ width: tableScrollWidth, height: 1 }} />
+          </div>
 
-                <th className="whitespace-nowrap px-4 py-3">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={
-                        leads.length > 0 &&
-                        leads.every((lead) => selectedIds.includes(lead.id))
-                      }
-                      onChange={(event) => {
-                        if (event.target.checked) {
-                          setSelectedIds((current) =>
-                            Array.from(
-                              new Set([...current, ...leads.map((lead) => lead.id)])
-                            )
-                          );
-                        } else {
-                          setSelectedIds((current) =>
-                            current.filter(
-                              (id) => !leads.some((lead) => lead.id === id)
-                            )
-                          );
-                          lastSelectedIndexRef.current = null;
+          <div
+            ref={tableScrollRef}
+            onScroll={(event) => {
+              if (topScrollRef.current) {
+                topScrollRef.current.scrollLeft =
+                  event.currentTarget.scrollLeft;
+              }
+            }}
+            className="overflow-x-auto"
+          >
+            <table
+              ref={tableRef}
+              className="min-w-max w-full text-left text-sm"
+            >
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+                <tr>
+
+                  <th className="whitespace-nowrap px-4 py-3">
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          leads.length > 0 &&
+                          leads.every((lead) => selectedIds.includes(lead.id))
                         }
-                      }}
-                      className="h-4 w-4 rounded border-gray-300"
-                      aria-label="Select all filtered leads"
-                    />
+                        onChange={(event) => {
+                          if (event.target.checked) {
+                            setSelectedIds((current) =>
+                              Array.from(
+                                new Set([...current, ...leads.map((lead) => lead.id)])
+                              )
+                            );
+                          } else {
+                            setSelectedIds((current) =>
+                              current.filter(
+                                (id) => !leads.some((lead) => lead.id === id)
+                              )
+                            );
+                            lastSelectedIndexRef.current = null;
+                          }
+                        }}
+                        className="h-4 w-4 rounded border-gray-300"
+                        aria-label="Select all filtered leads"
+                      />
 
-                  </label>
-                </th>
+                    </label>
+                                    </th>
 
-                {visibleColumnList.map((column) => (
-                  <th
-                    key={column.key}
-                    className="whitespace-nowrap px-4 py-3"
+                  {visibleColumnList.map((column) => (
+                    <th
+                      key={column.key}
+                    className={`whitespace-nowrap px-4 py-3 ${column.key === "name" ? "w-[180px] max-w-[180px]" : ""
+                      }`}
                   >
 
                     <button
@@ -694,92 +747,95 @@ export default function MetaReportTable({
                     </button>
 
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-
-              {sortedLeads.map((lead, index) => (
-
-                <tr
-                  key={lead.id}
-                  className={
-                    selectedIds.includes(lead.id)
-                      ? "bg-blue-50 hover:bg-blue-100"
-                      : lead.community_button_clicked
-                        ? "bg-green-50 hover:bg-green-100"
-                        : "hover:bg-gray-50"
-                  }
-                >
-                  <td className="whitespace-nowrap px-4 py-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${lead.full_name || "lead"}`}
-                      checked={selectedIds.includes(lead.id)}
-                      onClick={(event) => {
-                        handleLeadSelection(lead.id, index, event);
-                      }}
-                      onChange={() => undefined}
-                      className="h-4 w-4 rounded border-gray-300"
-                    />
-                  </td>
-                  {visibleColumnList.map((column) => (
-                    <td
-                      key={column.key}
-                      className={`px-4 py-3 ${column.key === "name"
-                        ? "font-medium text-gray-800"
-                        : ""
-                        } ${column.key === "date" ||
-                          column.key === "whatsapp"
-                          ? "whitespace-nowrap"
-                          : ""
-                        }`}
-                    >
-                      {column.key === "whatsapp" && lead.whatsapp_number ? (
-                        <a
-                          href={`/admin/whatsapp/inbox?phone=${encodeURIComponent(
-                            lead.whatsapp_number
-                          )}`}
-                          className="font-medium text-green-600 hover:text-green-700 hover:underline"
-                          title="WhatsApp Inbox mein chat kholen"
-                        >
-                          {lead.whatsapp_number}
-                        </a>
-                      ) : column.key === "name" ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>{lead.full_name || "-"}</span>
-                          {lead.whatsapp_number &&
-                            inboxPhones.includes(
-                              normalizePhoneForMatch(lead.whatsapp_number)
-                            ) && (
-                              <span
-                                title="This lead is already in WhatsApp Inbox"
-                                className="inline-flex items-center rounded-full border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-green-800"
-                              >
-                                Inbox
-                              </span>
-                            )}
-                          {lead.community_joined && (
-                            <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "community_joined", "Community")} title="Community joined — click to remove" className="inline-flex items-center rounded-full border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-green-800 hover:bg-green-200 disabled:opacity-50">Com</button>
-                          )}
-                          {lead.demo_attended && (
-                            <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "demo_attended", "Demo")} title="Demo attended — click to remove" className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-blue-800 hover:bg-blue-200 disabled:opacity-50">Demo</button>
-                          )}
-                          {lead.class_joined && (
-                            <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "class_joined", "Class")} title="Class joined — click to remove" className="inline-flex items-center rounded-full border border-purple-200 bg-purple-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-purple-800 hover:bg-purple-200 disabled:opacity-50">Class</button>
-                          )}
-                        </div>
-                      ) : (
-                        getCellValue(lead, column.key)
-                      )}
-                    </td>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+
+                {sortedLeads.map((lead, index) => (
+
+                  <tr
+                    key={lead.id}
+                    className={
+                      selectedIds.includes(lead.id)
+                        ? "bg-blue-50 hover:bg-blue-100"
+                        : lead.community_button_clicked
+                          ? "bg-green-50 hover:bg-green-100"
+                          : "hover:bg-gray-50"
+                    }
+                  >
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${lead.full_name || "lead"}`}
+                        checked={selectedIds.includes(lead.id)}
+                        onClick={(event) => {
+                          handleLeadSelection(lead.id, index, event);
+                        }}
+                        onChange={() => undefined}
+                        className="h-4 w-4 rounded border-gray-300"
+                      />
+                    </td>
+                    {visibleColumnList.map((column) => (
+                      <td
+                        key={column.key}
+                        className={`px-4 py-3 ${column.key === "name"
+                          ? "w-[180px] max-w-[180px] font-medium text-gray-800"
+                          : ""
+                          } ${column.key === "date" ||
+                            column.key === "whatsapp"
+                            ? "whitespace-nowrap"
+                            : ""
+                          }`}
+                      >
+                        {column.key === "whatsapp" && lead.whatsapp_number ? (
+                          <a
+                            href={`/admin/whatsapp/inbox?phone=${encodeURIComponent(
+                              lead.whatsapp_number
+                            )}`}
+                            className="font-medium text-green-600 hover:text-green-700 hover:underline"
+                            title="WhatsApp Inbox mein chat kholen"
+                          >
+                            {lead.whatsapp_number}
+                          </a>
+                        ) : column.key === "name" ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="max-w-[140px] truncate">
+                              {lead.full_name || "-"}
+                            </span>
+                            {lead.whatsapp_number &&
+                              inboxPhones.includes(
+                                normalizePhoneForMatch(lead.whatsapp_number)
+                              ) && (
+                                <span
+                                  title="This lead is already in WhatsApp Inbox"
+                                  className="inline-flex items-center rounded-full border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-green-800"
+                                >
+                                  Inbox
+                                </span>
+                              )}
+                            {lead.community_joined && (
+                              <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "community_joined", "Community")} title="Community joined — click to remove" className="inline-flex items-center rounded-full border border-green-200 bg-green-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-green-800 hover:bg-green-200 disabled:opacity-50">Com</button>
+                            )}
+                            {lead.demo_attended && (
+                              <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "demo_attended", "Demo")} title="Demo attended — click to remove" className="inline-flex items-center rounded-full border border-blue-200 bg-blue-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-blue-800 hover:bg-blue-200 disabled:opacity-50">Demo</button>
+                            )}
+                            {lead.class_joined && (
+                              <button type="button" disabled={savingStatus} onClick={() => toggleLeadStatus(lead, "class_joined", "Class")} title="Class joined — click to remove" className="inline-flex items-center rounded-full border border-purple-200 bg-purple-100 px-2 py-0.5 text-[10px] font-semibold leading-4 text-purple-800 hover:bg-purple-200 disabled:opacity-50">Class</button>
+                            )}
+                          </div>
+                        ) : (
+                          getCellValue(lead, column.key)
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+                    </div>
+        </>
       )}
-    </div>
-  );
+      </div>
+      );
 }
